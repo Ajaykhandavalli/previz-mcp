@@ -502,7 +502,7 @@ def notes_add(shot: str, body: dict):
     if not text:
         raise HTTPException(400, "a note needs text")
     fps = int(body.get("fps", 24))
-    frame = int(body.get("frame", 0))
+    frame = int(body["frame"]) if body.get("frame") is not None else int(round(float(body.get("t", 0)) * fps))
     with _notes_lock:
         ns = _notes(shot)
         if len(ns) >= 500:
