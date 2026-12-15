@@ -22,6 +22,15 @@ from . import library, rig
 from .sets import SETS
 
 HIP_R, HIP_L = NAMES.index("r_hip"), NAMES.index("l_hip")
+# hand props: shape, size in metres. box size = (across the palm, along the fingers, thickness)
+PROPS = {
+    "phone": dict(shape="box", size=(0.072, 0.148, 0.009), desc="smartphone held in the palm"),
+    "book": dict(shape="box", size=(0.15, 0.22, 0.03), desc="book or tablet held in the palm"),
+    "cup": dict(shape="cyl", r=0.042, h=0.11, desc="coffee cup gripped in the hand"),
+    "bottle": dict(shape="cyl", r=0.034, h=0.24, desc="water bottle gripped in the hand"),
+    "bag": dict(shape="hang", size=(0.30, 0.12, 0.22), desc="handbag hanging from the hand"),
+    "box": dict(shape="box", size=None, desc="a held object (box)"),
+}
 SIZES = {"720x1280", "1280x720", "720x720", "576x1024", "1024x576", "768x1344", "1344x768"}
 
 
@@ -126,6 +135,24 @@ def normalize(r):
         if any(mv[k]["at"] <= mv[k - 1]["at"] for k in range(1, len(mv))):
             raise RecipeError(f"{a['name']}: move times must increase")
         a["moves"] = mv
+        props = []
+        for k, pr in enumerate(a.get("props", [])):
+            pr = {"type": pr} if isinstance(pr, str) else dict(pr)
+            if pr.get("type") not in PROPS:
+                raise RecipeError(f"{a['name']}: prop {k + 1} type must be one of {', '.join(PROPS)}")
+            pr["hand"] = str(pr.get("hand", "r"))[:1]
+            if pr["hand"] not in ("r", "l"):
+                raise RecipeError(f"{a['name']}: prop hand must be 'r' or 'l'")
+            pr["from"] = float(pr.get("from", 0)); pr["to"] = float(pr.get("to", out["duration"]))
+            if pr["type"] == "box":
+                sz = [float(v) for v in pr.get("size", [0.1, 0.1, 0.1])]
+                if len(sz) != 3 or not all(0.01 <= v <= 1.5 for v in sz):
+                    raise RecipeError(f"{a['name']}: box prop size must be [across, along, thick] in metres, 0.01-1.5 each")
+                pr["size"] = sz
+            props.append(pr)
+        if len(props) > 4:
+            raise RecipeError(f"{a['name']}: at most 4 props")
+        a["props"] = props
         actors.append(a)
     out["actors"] = actors
 
@@ -324,6 +351,56 @@ def build_explosion(mat, e, fps, n, prefix):
 
 # ---------------------------------------------------------------- shot
 
+def _make_prop(name, pr, mat):
+    spec = PROPS[pr["type"]]
+    if spec["shape"] == "cyl":
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=1.0, depth=1.0)
+    else:
+        bpy.ops.mesh.primitive_cube_add(size=1)
+    o = bpy.context.active_object
+    o.name = name
+    o.data.materials.append(mat)
+    o.rotation_mode = "QUATERNION"
+    return o
+
+
+def _pose_prop(o, pr, hand, visible, frame):
+    """Place a prop in a hand (21 hand points, maya axes) and keyframe it. Hidden (scale 0) outside its window."""
+    from mathutils import Matrix
+    spec = PROPS[pr["type"]]
+    Wr, idx, mid, pky, mtip = (B(hand[i]) for i in (0, 5, 9, 17, 12))
+    along = (mid - Wr).normalized()
+    across = idx - pky
+    across = (across - along * across.dot(along)).normalized()
+    normal = along.cross(across)
+    if normal.dot(mtip - mid) < 0:            # palm side = where the fingers curl to
+        normal = -normal
+    palm = (Wr + idx + mid + pky) / 4
+    if spec["shape"] == "box":
+        w, l, th = pr.get("size") or spec["size"]
+        loc = palm + along * 0.02 + normal * (0.012 + th / 2)
+        R = Matrix((across, along, across.cross(along))).transposed()
+        scale = (w, l, th)
+    elif spec["shape"] == "cyl":
+        loc = palm + normal * (spec["r"] + 0.01)
+        x = along; z = across; y = z.cross(x)
+        R = Matrix((x, y, z)).transposed()
+        scale = (spec["r"], spec["r"], spec["h"])
+    else:   # hanging bag: top at the grip, hangs straight down, turned with the hand
+        w, d, h = spec["size"]
+        down = Vector((0, 0, -1))
+        loc = palm + normal * 0.02 + down * (0.05 + h / 2)
+        x = Vector((across.x, across.y, 0))
+        x = x.normalized() if x.length > 1e-3 else Vector((1, 0, 0))
+        R = Matrix((x, Vector((0, 0, 1)).cross(x), Vector((0, 0, 1)))).transposed()
+        scale = (w, d, h)
+    o.location = loc
+    o.rotation_quaternion = R.to_quaternion()
+    o.scale = scale if visible else (0, 0, 0)
+    for k in ("location", "rotation_quaternion", "scale"):
+        o.keyframe_insert(k, frame=frame)
+
+
 class Shot:
     def __init__(self, recipe):
         self.r = r = normalize(recipe)
@@ -400,6 +477,10 @@ class Shot:
             for nm in set(bpy.data.objects.keys()) - before:
                 bpy.data.objects[nm].name = f"actor_{a.name}_{nm}"
             self.parts.append(parts)
+        self.props = []
+        for a, spec in zip(self.actors, r["actors"]):
+            for k, pr in enumerate(spec.get("props", [])):
+                self.props.append((a.name, pr, _make_prop(f"actor_{a.name}_prop{k}_{pr['type']}", pr, mat)))
         self.frames = []
         for f in range(n):
             t = f / fps
@@ -408,6 +489,9 @@ class Shot:
                 body, hands, head_c, hR = a.points(t)
                 pose_body(pa, body, hands, head_c, hR, f)
                 fr.append((body, hands, head_c))
+                for who, pr, o in self.props:
+                    if who == a.name:
+                        _pose_prop(o, pr, hands[0 if pr["hand"] == "r" else 1], pr["from"] <= t <= pr["to"], f)
             self.frames.append(fr)
         self.hips = {a.name: np.array([list(B(_hip(fr[k][0]))) for fr in self.frames])
                      for k, a in enumerate(self.actors)}
@@ -733,10 +817,81 @@ class Shot:
                     files=["preview.mp4", "depth.mp4", "pose.mp4", "combo.mp4", "sheet.jpg", "room.png", "room_pose.png"])
 
 
+def _fmt(t):
+    return f"{t:.1f}".rstrip("0").rstrip(".")
+
+
+def describe(shot):
+    """A video-model prompt written from the recipe and the camera path: lens, camera move, each person's actions
+    with times, and props. For H3 Lite style reference-to-video (start photo + depth guide)."""
+    r, sc, cam, n, fps = shot.r, bpy.context.scene, shot.cam, shot.n, shot.fps
+    lens = cam.data.lens
+    pos, fwd = [], []
+    for f in range(0, n, max(1, fps // 4)):
+        sc.frame_set(f)
+        pos.append(np.array(cam.matrix_world.translation))
+        v = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+        fwd.append(np.array(v))
+    sc.frame_set(0)
+    pos, fwd = np.array(pos), np.array(fwd)
+    yaw = np.degrees(np.unwrap(np.arctan2(fwd[:, 1], fwd[:, 0])))
+    pan = yaw[-1] - yaw[0]
+    d = pos[-1] - pos[0]
+    along = float(d[:2] @ fwd[0][:2] / max(1e-6, np.linalg.norm(fwd[0][:2])))
+    f0 = fwd[0][:2]
+    side = float((f0[0] * d[1] - f0[1] * d[0]) / max(1e-6, np.linalg.norm(f0)))
+    rise = float(d[2])
+    bits = []
+    if abs(along) > 0.3:
+        bits.append(("slow push-in" if along > 0 else "slow pull-back") + f" of about {abs(along):.1f} m")
+    if abs(side) > 0.4:
+        bits.append(f"trucks {abs(side):.1f} m to the {'left' if side > 0 else 'right'}")
+    if abs(pan) > 12:
+        bits.append(f"pans {abs(pan):.0f} degrees to the {'left' if pan > 0 else 'right'}")
+    if abs(rise) > 0.25:
+        bits.append(f"{'rises' if rise > 0 else 'lowers'} {abs(rise):.1f} m")
+    move = ", ".join(bits) if bits else "holds steady (small handheld drift)"
+    kind = "wide lens" if lens < 28 else "normal lens" if lens < 45 else "portrait lens"
+    lines = [f"Camera: {kind} ({lens:.0f} mm), {move} over {_fmt(shot.dur)} seconds."]
+    for spec in r["actors"]:
+        acts = []
+        mv = spec["moves"]
+        for j, m in enumerate(mv):
+            end = mv[j + 1]["at"] if j + 1 < len(mv) else shot.dur
+            meta = library.get(m["move"]) or {}
+            what = (meta.get("desc") or m["move"].replace("_", " ")).split(" (")[0].rstrip(".")
+            if m.get("layers"):
+                ev, last = [], None
+                for k in m["layers"]:
+                    t0 = float(k.get("t", 0)) + m["at"]
+                    if "gesture" in k:
+                        ev.append((t0, rig.GESTURES[k["gesture"]]["desc"].split(" (")[0].lower() + f" at {_fmt(t0)} s"))
+                    elif "pose" in k and k["pose"] in rig.POSES:
+                        if k["pose"] != last:
+                            ev.append((t0, rig.POSES[k["pose"]]["desc"].lower() + f" from {_fmt(t0)} s"))
+                        last = k["pose"]
+                if ev:
+                    what += "; then " + "; then ".join(x for _, x in sorted(ev))
+            acts.append(f"{_fmt(m['at'])}-{_fmt(end)} s: {what}")
+        props = [f"{PROPS[p['type']]['desc'].split(' held')[0].split(' gripped')[0].split(' hanging')[0]} in the {'right' if p['hand'] == 'r' else 'left'} hand"
+                 for p in spec.get("props", [])]
+        who = spec["name"].capitalize()
+        lines.append(f"{who}: " + "; ".join(acts) + (". Holding: " + ", ".join(props) if props else "") + ".")
+    if r["fx"]:
+        lines.append("Effects: " + "; ".join(f"a movie-style {e['type']} (special effect, nobody hurt) at {_fmt(e['t'])} s" for e in r["fx"]) + ".")
+    head = ("Follow the camera move and body motion of the reference video exactly. The reference video is a grey "
+            "layout guide only; render a real, photorealistic video that starts from the start photo.")
+    return head + " " + " ".join(lines)
+
+
 def run(recipe, out, mode="plan", progress=None):
     """mode plan: build + checks (seconds). mode render: build + checks + all guide files."""
     shot = Shot(recipe).build()
     report = shot.check()
+    try:
+        report["video_prompt"] = describe(shot)
+    except Exception as e:      # the prompt is a helper; never fail a plan because of it
+        report["video_prompt_error"] = str(e)[:200]
     if mode == "render":
         report.update(shot.render(out, progress=progress))
     os.makedirs(out, exist_ok=True)

@@ -39,6 +39,10 @@ view makes image models draw a faceless mannequin.
 - `turn`: seconds to turn into the new facing before the move starts (default 0.6).
 - optional: `skip` (seconds into the move), `duration`, `mirror` (true), `travel` (0-1 scale of
   how far the move travels; in-place moves default 0.25).
+- `props`: up to 4 things held in a hand, e.g. `"props": [{"type": "phone", "hand": "r"}, {"type": "cup",
+  "hand": "l", "from": 0, "to": 4}]`. Types: phone, book, cup, bottle, bag (hangs from the hand), box (with
+  `"size": [across, along, thick]` m). Shown only between `from` and `to`. Pair with a hand pose (phone_to_ear_r,
+  hand shape cup) so the hand looks like it holds it. Video models follow props in the depth guide well.
 - Custom poses and gestures: see "Custom motion" below.
 - A move shorter than the gap holds its last pose. Keep actors at least 0.6 m apart.
 
@@ -100,5 +104,5 @@ clamped or a reach was too far) is a warning only.
 ## Using the output with H3 Lite (WaveSpeed)
 depth.mp4 = reference video. room.png = layout for the start photo (Seedream edit with character
 refs + room.png). Send H3 Lite only ONE start photo plus depth.mp4; extra face photos get flagged.
-Prompt: "Follow the camera move and body motion of the reference video exactly ... The reference
-video is a grey layout guide only; render a real, photorealistic video."
+Prompt: plan_shot and get_shot return `video_prompt`, written from the recipe (lens, camera move, each person's
+actions with times, props). Use it as the H3 Lite prompt and add the look (outfit, light, mood) at the end.

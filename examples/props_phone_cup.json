@@ -1,0 +1,10 @@
+{"duration": 6, "set": "street",
+ "actors": [
+  {"name": "maya", "mark": [-0.5, 0], "props": [{"type": "phone", "hand": "r"}, {"type": "cup", "hand": "l"}],
+   "moves": [{"move": "stand", "face": "camera", "layers": [
+     {"t": 0.0, "arm_l": {"to": "chest_l", "forward": 0.18, "up": -0.12}, "hand_l": {"shape": "cup"}},
+     {"t": 0.8, "pose": "phone_to_ear_r"},
+     {"t": 4.0, "pose": "phone_to_ear_r", "head": {"tilt": -10, "nod": 8}}]}]},
+  {"name": "friend", "mark": [1.0, 1.5], "props": [{"type": "bag", "hand": "l"}],
+   "moves": [{"move": "casual_walk", "face": 270}]}],
+ "camera": {"preset": "push_in", "target": "maya", "lens": 35}}
