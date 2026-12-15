@@ -91,6 +91,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
   <header>
     <span class="title">Previz Studio</span>
     <select id="project" title="Project: groups shots, sets, characters and props"></select>
+    <button id="btnNewProject" title="Make a new project">+ Project</button>
     <input id="shotName" list="shotList" placeholder="shot name (e.g. cafe_phone_call)" style="width:230px">
     <datalist id="shotList"></datalist>
     <button id="btnLoad">Load</button>
@@ -808,30 +809,49 @@ function ghostSoon() {
   }, 120);
 }
 
+// ------------------------------------------------------------ in-page dialogs (browser pop-ups are blocked in some apps)
+function ask(title, {text = '', placeholder = '', value = '', input = true, ok = 'OK'} = {}) {
+  return new Promise(done => {
+    const m = $('modal'), inp = $('mInput');
+    $('mTitle').textContent = title; $('mText').textContent = text; $('mText').style.display = text ? '' : 'none';
+    inp.style.display = input ? '' : 'none'; inp.value = value; inp.placeholder = placeholder; $('mOk').textContent = ok;
+    m.style.display = 'flex'; if (input) setTimeout(() => inp.focus(), 30);
+    const end = v => { m.style.display = 'none'; $('mOk').onclick = $('mCancel').onclick = inp.onkeydown = null; done(v); };
+    $('mOk').onclick = () => end(input ? inp.value : true);
+    $('mCancel').onclick = () => end(null);
+    inp.onkeydown = e => { if (e.key === 'Enter') end(inp.value); else if (e.key === 'Escape') end(null); };
+  });
+}
+
 // ------------------------------------------------------------ projects + library (sets, characters, props)
 S.lib = {sets: [], characters: [], props: [], projects: [], shots: []};
-S.project = localStorage.getItem('previz.project') || '';
+S.project = (() => { try { return localStorage.getItem('previz.project') || ''; } catch { return ''; } })();
 const charOf = a => a.character ? (S.lib.characters || []).find(c => c.name === a.character) : null;
 const slug = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
 async function loadLibrary() {
   try { S.lib = await apiGet('/library' + (S.project ? '?project=' + encodeURIComponent(S.project) : '')); }
   catch (e) { status('Library: ' + (e.message || e), 'bad'); }
-  if (S.project && !S.lib.projects.some(p => p.name === S.project)) { S.project = ''; localStorage.removeItem('previz.project'); }
+  if (S.project && !S.lib.projects.some(p => p.name === S.project)) { S.project = ''; try { localStorage.removeItem('previz.project'); } catch {} }
   renderProjectPicker(); renderLibrary(); renderSceneForm(true); loadShotList();
 }
 function renderProjectPicker() {
   $('project').innerHTML = opts([['', 'All shots (no project)'], ...S.lib.projects.map(p => [p.name, `${p.name} (${p.shots})`]), ['__new', '+ New project…']], S.project);
 }
-$('project').onchange = async e => {
-  let v = e.target.value;
-  if (v === '__new') {
-    v = slug(prompt('New project name (lowercase, e.g. maya_season_1):') || '');
-    if (!v) { renderProjectPicker(); return; }
-    try { await apiPost('/library/projects/save', {name: v, desc: '', data: {notes: ''}}); } catch (err) { status(String(err.message || err), 'bad'); renderProjectPicker(); return; }
-  }
-  S.project = v; if (v) localStorage.setItem('previz.project', v); else localStorage.removeItem('previz.project');
-  await loadLibrary(); status(v ? `Project "${v}"` : 'All shots', 'good');
-};
+async function newProject() {
+  const v = slug(await ask('New project', {text: 'Lowercase letters, digits and _ (at least 3), e.g. maya_season_1', placeholder: 'project name', ok: 'Create'}) || '');
+  if (!v) { renderProjectPicker(); return; }
+  try { await apiPost('/library/projects/save', {name: v, desc: '', data: {notes: ''}}); }
+  catch (err) { status(String(err.message || err), 'bad'); renderProjectPicker(); return; }
+  await openProject(v);
+}
+async function openProject(v) {
+  S.project = v;
+  try { if (v) localStorage.setItem('previz.project', v); else localStorage.removeItem('previz.project'); } catch {}
+  await loadLibrary(); status(v ? `Project "${v}" open` : 'All shots', 'good');
+  if (v) tab('library');
+}
+$('project').onchange = e => e.target.value === '__new' ? newProject() : openProject(e.target.value);
+$('btnNewProject').onclick = newProject;
 const inProj = () => S.project ? ` to project <b>${esc(S.project)}</b>` : ' (shared, no project)';
 function itemRow(kind, it, uses) {
   return `<div class="lib-item"><span class="nm">${esc(it.name)}</span><span class="grow muted" title="${esc(it.desc || '')}">${esc(it.desc || '')}</span>
@@ -909,7 +929,7 @@ $('pane-library').addEventListener('click', async e => {
   const act = b.dataset.lib, name = b.dataset.name, r = S.recipe, a = r.actors[S.sel.actor], proj = S.project || null;
   const save = async (kind, body, what) => { try { await apiPost(`/library/${kind}/save`, Object.assign({project: proj}, body)); status(`Saved ${what} "${body.name}"`, 'good'); await loadLibrary(); } catch (err) { status(String(err.message || err), 'bad'); } };
   if (act === 'archive') {
-    if (!confirm(`Archive ${b.dataset.kind.slice(0, -1)} "${name}"? Shots that use it will stop working until it is saved again.`)) return;
+    if (!await ask(`Archive ${b.dataset.kind.slice(0, -1)} "${name}"?`, {text: 'Shots that use it stop working until it is saved again. It is kept in the archive, not deleted.', input: false, ok: 'Archive'})) return;
     try { await apiPost(`/library/${b.dataset.kind}/${name}/archive`, {}); status(`Archived "${name}"`, 'good'); await loadLibrary(); } catch (err) { status(String(err.message || err), 'bad'); }
   } else if (act === 'useChar') {
     const c = S.lib.characters.find(x => x.name === name), taken = new Set(r.actors.map(x => x.name));
@@ -975,14 +995,14 @@ $('pane-notes').addEventListener('click', async e => {
 const shotName = () => $('shotName').value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
 async function ensureSaved() {
   let name = shotName();
-  if (!name) { name = prompt('Name this shot first (lowercase, e.g. cafe_phone_call):') || ''; name = name.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_'); $('shotName').value = name; }
+  if (!name) { name = await ask('Name this shot', {text: 'Lowercase letters, digits and _, e.g. cafe_phone_call', placeholder: 'shot name', ok: 'Save'}) || ''; name = name.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_'); $('shotName').value = name; }
   if (!name) return null;
   try { await apiPost('/shots/save', Object.assign({name, recipe: S.recipe}, S.project ? {project: S.project} : {})); return name; } catch (e) { status(String(e.message || e), 'bad'); return null; }
 }
 $('btnSave').onclick = async () => { const n = await ensureSaved(); if (n) { status(`Saved shot "${n}"`, 'good'); loadShotList(); } };
 $('btnLoad').onclick = async () => {
   const name = shotName(); if (!name) return;
-  try { const d = await apiGet('/shots/' + name); if (d.project && d.project !== S.project) { S.project = d.project; localStorage.setItem('previz.project', d.project); renderProjectPicker(); loadShotList(); } S.recipe = d.recipe; S.notes = d.notes || []; S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh(); status(`Loaded "${name}"`, 'good'); }
+  try { const d = await apiGet('/shots/' + name); if (d.project && d.project !== S.project) { S.project = d.project; try { localStorage.setItem('previz.project', d.project); } catch {} renderProjectPicker(); loadShotList(); } S.recipe = d.recipe; S.notes = d.notes || []; S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh(); status(`Loaded "${name}"`, 'good'); }
   catch (e) { status(String(e.message || e), 'bad'); }
 };
 $('btnNew').onclick = () => { S.recipe = structuredClone(DEFAULT); S.notes = []; $('shotName').value = ''; S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh(); };
@@ -1041,5 +1061,13 @@ async function loadMoves() { S.moves = await apiGet('/moves?limit=50'); }
   loadShotList();
 })();
 </script>
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:center;justify-content:center">
+  <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;width:min(420px,92vw)">
+    <div id="mTitle" style="font-weight:600;margin-bottom:8px"></div>
+    <div id="mText" class="muted" style="margin-bottom:8px"></div>
+    <input id="mInput" style="width:100%;margin-bottom:10px">
+    <div class="row" style="justify-content:flex-end"><button id="mCancel">Cancel</button><button id="mOk" class="primary">OK</button></div>
+  </div>
+</div>
 </body>
 </html>
