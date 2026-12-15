@@ -32,6 +32,7 @@ DATA = os.environ.get("PREVIZ_DATA", "/data")
 JOBS = os.path.join(DATA, "jobs")
 KEEP_DAYS = float(os.environ.get("PREVIZ_KEEP_DAYS", "7"))
 ALLOW_PUBLIC = os.environ.get("PREVIZ_ALLOW_PUBLIC") == "1"
+VERSION = os.environ.get("PREVIZ_VERSION", "dev")
 PUBLIC_BASE = os.environ.get("PREVIZ_PUBLIC_BASE", "").rstrip("/")   # where /files is exposed to people (e.g. an n8n webhook)
 os.makedirs(JOBS, exist_ok=True)
 
@@ -110,9 +111,22 @@ def _cleanup():
             pass
 
 
+BUSY = {"job": None}
+
+
+def _mark_orphans():
+    """Jobs left queued/rendering by a previous run of the server (e.g. an update) are marked failed."""
+    for j in os.listdir(JOBS):
+        st = _status(j)
+        if st and st.get("status") in ("queued", "rendering"):
+            _write(j, status="failed", error="the service restarted (update) before this render finished; please render again",
+                   finished=time.time())
+
+
 def worker():
     while True:
         job, recipe = q.get()
+        BUSY["job"] = job
         try:
             _write(job, status="rendering", started=time.time(), progress=0.0)
             rep, err = _run(recipe, os.path.join(JOBS, job), "render",
@@ -124,16 +138,18 @@ def worker():
         except Exception as e:
             _write(job, status="failed", error=str(e)[:500], finished=time.time())
         finally:
+            BUSY["job"] = None
             q.task_done()
             _cleanup()
 
 
+_mark_orphans()
 threading.Thread(target=worker, daemon=True).start()
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "queued": q.qsize()}
+    return {"ok": True, "queued": q.qsize(), "busy": BUSY["job"] is not None or q.qsize() > 0, "version": VERSION}
 
 
 @app.get("/guide", response_class=PlainTextResponse)

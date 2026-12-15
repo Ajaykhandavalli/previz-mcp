@@ -15,10 +15,13 @@ RUN git clone --depth 1 --filter=blob:none --sparse https://github.com/meshula/c
 
 WORKDIR /app
 COPY previz /app/previz
+COPY deploy /app/deploy
+ARG PREVIZ_VERSION=dev
 ENV PREVIZ_MOCAP=/opt/cmu-mocap/data \
     PREVIZ_MOVES_CACHE=/app/moves.json \
     PREVIZ_DATA=/data \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PREVIZ_VERSION=$PREVIZ_VERSION
 RUN python -c "from previz.library import catalog; catalog('/app/moves.json')"
 
 EXPOSE 8790
