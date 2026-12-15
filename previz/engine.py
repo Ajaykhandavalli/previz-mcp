@@ -884,8 +884,72 @@ def describe(shot):
     return head + " " + " ".join(lines)
 
 
+def _mesh(o):
+    me = o.data
+    v = [round(c, 3) for p in me.vertices for c in p.co]
+    tris = []
+    for poly in me.polygons:
+        vs = list(poly.vertices)
+        for k in range(1, len(vs) - 1):
+            tris += [vs[0], vs[k], vs[k + 1]]
+    return v, tris
+
+
+def _xform(o):
+    q = o.matrix_world.to_quaternion(); l = o.matrix_world.translation; sc = o.matrix_world.to_scale()
+    return [round(l.x, 3), round(l.y, 3), round(l.z, 3), round(q.w, 4), round(q.x, 4), round(q.y, 4), round(q.z, 4),
+            round(sc.x, 4), round(sc.y, 4), round(sc.z, 4)]
+
+
+def export_data(shot):
+    """Everything a browser needs to draw the shot: set meshes, animated fx/prop transforms, every actor's joints
+    per frame, and the camera per frame. Blender axes (x right, y away, z up), metres."""
+    sc = bpy.context.scene
+    n, fps = shot.n, shot.fps
+    static, anim = [], []
+    actor_parts = set()
+    for pa in shot.parts:
+        objs, torso, head, neck, hand_objs = pa
+        actor_parts |= {o.name for o, _ in objs.values()} | {torso[0].name, torso[1].name, head.name}
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.name in actor_parts or o.name.startswith("actor_") and "_prop" not in o.name:
+            continue
+        v, tris = _mesh(o)
+        if len(v) > 30000:
+            continue
+        moving = o.animation_data is not None and o.animation_data.action is not None
+        (anim if moving else static).append(dict(name=o.name, v=v, t=tris, **({} if moving else {"x": _xform(o)})))
+    cam_frames = []
+    for f in range(n):
+        sc.frame_set(f)
+        for a in anim:
+            a.setdefault("x", []).append(_xform(bpy.data.objects[a["name"]]))
+        m = shot.cam.matrix_world; q = m.to_quaternion(); l = m.translation
+        cam_frames.append([round(l.x, 3), round(l.y, 3), round(l.z, 3), round(q.w, 4), round(q.x, 4), round(q.y, 4), round(q.z, 4)])
+    sc.frame_set(0)
+    actors = []
+    for k, a in enumerate(shot.actors):
+        fr = []
+        for frame in shot.frames:
+            body, hands, head_c = frame[k]
+            pts = [B(p) for p in body] + [B(p) for p in np.asarray(hands).reshape(-1, 3)] + [B(head_c)]
+            fr.append([round(c, 3) for p in pts for c in p])
+        actors.append(dict(name=a.name, frames=fr))
+    keys = []
+    for spec in shot.r["actors"]:
+        for j, m in enumerate(spec["moves"]):
+            keys.append(dict(actor=spec["name"], t=m["at"], what=m["move"], kind="move", index=j))
+            for k in m.get("layers", []):
+                keys.append(dict(actor=spec["name"], t=round(m["at"] + float(k.get("t", 0)), 3), kind="layer", index=j,
+                                 what=k.get("gesture") or k.get("pose") or "+".join(c for c in k if c not in ("t", "w"))))
+    return dict(fps=fps, frames=n, duration=shot.dur, size=[shot.W, shot.H], joints=NAMES, hand_points=21,
+                lens=round(shot.cam.data.lens, 2), sensor_height=24, static=static, animated=anim,
+                camera=cam_frames, actors=actors, keys=keys)
+
+
 def run(recipe, out, mode="plan", progress=None):
-    """mode plan: build + checks (seconds). mode render: build + checks + all guide files."""
+    """mode plan: build + checks (seconds). mode render: build + checks + all guide files.
+    mode data: build + checks + scene.json for the browser studio."""
     shot = Shot(recipe).build()
     report = shot.check()
     try:
@@ -894,6 +958,9 @@ def run(recipe, out, mode="plan", progress=None):
         report["video_prompt_error"] = str(e)[:200]
     if mode == "render":
         report.update(shot.render(out, progress=progress))
+    if mode == "data":
+        os.makedirs(out, exist_ok=True)
+        json.dump(dict(export_data(shot), report=report), open(os.path.join(out, "scene.json"), "w"), separators=(",", ":"))
     os.makedirs(out, exist_ok=True)
     json.dump(report, open(os.path.join(out, "report.json"), "w"), indent=1)
     return report

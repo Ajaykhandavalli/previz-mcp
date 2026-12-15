@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Previz Studio</title>
+<script>
+// Import map with absolute URLs, so the page works both at /studio and behind the n8n webhook path.
+(function () {
+  var base = location.pathname + '?p=/static/';
+  var m = document.createElement('script');
+  m.type = 'importmap';
+  m.textContent = JSON.stringify({imports: {three: base + 'three.module.min.js', orbit: base + 'OrbitControls.js'}});
+  document.currentScript.after(m);
+})();
+</script>
+<style>
+:root{--bg:#16171a;--panel:#1f2125;--panel2:#272a2f;--line:#34383f;--text:#e8e9eb;--muted:#9aa0a8;--accent:#5b9cff;--warn:#f0a43a;--bad:#ef5a5a;--good:#46c37b;--note:#ff6b8a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+button{padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.small{padding:2px 7px;font-size:12px}
+input,select{padding:4px 6px}
+input[type=number]{width:64px}
+input[type=range]{padding:0;accent-color:var(--accent)}
+textarea{width:100%;padding:6px;resize:vertical}
+#app{display:grid;grid-template-columns:380px 1fr;grid-template-rows:46px 1fr 92px;height:100vh}
+header{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header .title{font-weight:700;margin-right:6px}
+header .grow{flex:1}
+#status{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+#side{grid-row:2/4;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:9px 0;color:var(--muted)}
+.tabs button.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+.pane{display:none;overflow:auto;padding:10px 12px;flex:1}
+.pane.on{display:block}
+h3{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap}
+.row label{color:var(--muted);min-width:58px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0}
+.card .hd{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.card .hd input{font-weight:600;width:120px}
+table.mini{width:100%;border-collapse:collapse}
+table.mini td{padding:2px 2px}
+table.mini input,table.mini select{width:100%}
+.issues div{padding:3px 6px;border-left:3px solid var(--warn);margin:3px 0;background:#2a2620;cursor:pointer}
+.issues div.ok{border-color:var(--good);background:#1f2a23;cursor:default}
+#view{position:relative;min-height:0;background:#0f1012}
+#view canvas{display:block}
+#viewbar{position:absolute;top:8px;left:8px;display:flex;gap:6px;flex-wrap:wrap}
+#viewbar button.on{border-color:var(--accent);color:var(--accent)}
+#hud{position:absolute;right:10px;top:8px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+#busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000a;padding:8px 14px;border-radius:8px;display:none}
+#timeline{grid-column:2;background:var(--panel);border-top:1px solid var(--line);padding:6px 12px;display:flex;flex-direction:column;gap:6px}
+#tlrow{display:flex;align-items:center;gap:8px}
+#clock{font-variant-numeric:tabular-nums;min-width:210px;font-weight:600}
+#track{position:relative;flex:1;height:34px}
+#track input{position:absolute;left:0;right:0;top:12px;width:100%}
+.mk{position:absolute;top:0;width:2px;height:12px;transform:translateX(-1px);cursor:pointer}
+.mk.note{top:24px;height:10px;width:8px;border-radius:50%;transform:translateX(-4px);background:var(--note)}
+.mk.note.res{background:#777}
+.ctl{display:grid;grid-template-columns:70px 1fr 54px;gap:6px;align-items:center;margin:2px 0}
+.ctl span{color:var(--muted)}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums}
+.grp{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0}
+.grp>.row:first-child{margin-top:0}
+.grp.off .ctl,.grp.off .sub{opacity:.35;pointer-events:none}
+.keylist div{padding:4px 6px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between}
+.keylist div.on{background:#24324a}
+.keylist div:hover{background:#2a2d33}
+.note{padding:6px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer}
+.note.res{opacity:.55}
+.note .meta{color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:6px}
+.muted{color:var(--muted)}
+#rendered{position:absolute;inset:0;background:#0f1012;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+#rendered video{max-height:78%;max-width:92%;background:#000}
+pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="title">Previz Studio</span>
+    <input id="shotName" list="shotList" placeholder="shot name (e.g. cafe_phone_call)" style="width:230px">
+    <datalist id="shotList"></datalist>
+    <button id="btnLoad">Load</button>
+    <button id="btnSave">Save shot</button>
+    <button id="btnNew">New</button>
+    <span class="grow"></span>
+    <span id="status">Ready</span>
+    <button id="btnUpdate">Update scene</button>
+    <button id="btnRender" class="primary">Render guide video</button>
+  </header>
+
+  <aside id="side">
+    <div class="tabs">
+      <button data-tab="scene" class="on">Scene</button>
+      <button data-tab="pose">Pose</button>
+      <button data-tab="notes">Notes</button>
+      <button data-tab="recipe">Recipe</button>
+    </div>
+    <div class="pane on" id="pane-scene"></div>
+    <div class="pane" id="pane-pose"></div>
+    <div class="pane" id="pane-notes"></div>
+    <div class="pane" id="pane-recipe">
+      <h3>Recipe JSON</h3>
+      <textarea id="recipeText" rows="22" spellcheck="false"></textarea>
+      <div class="row"><button id="btnApplyJson">Apply JSON</button><span class="muted">Edits here replace the form.</span></div>
+      <h3>Video prompt (written from the recipe)</h3>
+      <pre id="promptText" class="muted">Update the scene to see it.</pre>
+      <div class="row"><button id="btnCopyPrompt">Copy prompt</button></div>
+      <h3>Checks</h3>
+      <div id="issues2" class="issues"></div>
+    </div>
+  </aside>
+
+  <section id="view">
+    <div id="viewbar">
+      <button id="vDirector" class="on">Free view</button>
+      <button id="vShot">Shot camera</button>
+      <button id="vFocus">Focus selected</button>
+      <label class="muted"><input type="checkbox" id="chkCamPath" checked> camera path</label>
+    </div>
+    <div id="hud"></div>
+    <div id="busy">Updating…</div>
+    <div id="rendered">
+      <div class="row"><b>Rendered guide video</b><span id="rendInfo" class="muted"></span></div>
+      <video id="rendVideo" controls playsinline muted></video>
+      <div class="row">
+        <button id="rPrev">◀ frame</button><button id="rNext">frame ▶</button>
+        <span id="rClock" style="font-variant-numeric:tabular-nums;min-width:160px"></span>
+        <input id="rNote" placeholder="note at this frame…" style="width:260px"><button id="rAddNote">Add note</button>
+        <button id="rClose">Back to 3D</button>
+      </div>
+      <div class="row" id="rLinks"></div>
+    </div>
+  </section>
+
+  <footer id="timeline">
+    <div id="tlrow">
+      <button id="tStart" title="First frame (Home)">⏮</button>
+      <button id="tPrev" title="Previous frame (←)">◀</button>
+      <button id="tPlay" title="Play / pause (space)">▶</button>
+      <button id="tNext" title="Next frame (→)">▶|</button>
+      <span id="clock">frame 0 · 0.00 s</span>
+      <div id="track"><input id="scrub" type="range" min="0" max="0" value="0"></div>
+    </div>
+    <div class="row muted" id="legend">Keys: ▏ move starts and pose keys (colour = person) · ● notes. Shift+←/→ jumps 1 s.</div>
+  </footer>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'orbit';
+
+// ------------------------------------------------------------ transport
+const DIRECT = location.pathname.endsWith('/studio');
+async function apiGet(path) {
+  const r = await fetch(DIRECT ? path : '?p=' + encodeURIComponent(path));
+  const txt = await r.text();
+  let d; try { d = JSON.parse(txt); } catch { d = txt; }
+  if (!r.ok) throw new Error((d && d.detail) || txt || r.status);
+  return d;
+}
+async function apiPost(path, body) {
+  const r = DIRECT
+    ? await fetch(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)})
+    : await fetch(location.pathname, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({path, body})});
+  const txt = await r.text();
+  let d; try { d = JSON.parse(txt); } catch { d = txt; }
+  if (!r.ok || (d && d.detail && !d.frames)) throw new Error((d && d.detail) || txt || r.status);
+  return d;
+}
+const fileUrl = (job, name) => DIRECT ? `/files/${job}/${name}` : '?p=' + encodeURIComponent(`/files/${job}/${name}`);
+
+// ------------------------------------------------------------ state
+const DEFAULT = {duration: 6, set: 'studio', actors: [{name: 'maya', mark: [0, 0], moves: [{move: 'stand', face: 'camera'}]}],
+                 camera: {preset: 'push_in', target: 'maya', lens: 35}};
+const S = {recipe: structuredClone(DEFAULT), data: null, frame: 0, playing: false, sets: {}, moves: [], poses: null,
+           sel: {actor: 0, seg: 0, key: -1}, notes: [], ghost: null, report: null};
+const $ = id => document.getElementById(id);
+const status = (t, kind) => { $('status').textContent = t; $('status').style.color = kind === 'bad' ? 'var(--bad)' : kind === 'good' ? 'var(--good)' : 'var(--muted)'; };
+const ACOL = [0x5b9cff, 0xf0a43a, 0x46c37b, 0xc58bff, 0xff6b8a, 0x4fd1c5];
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+const fps = () => (S.data ? S.data.fps : 24);
+const nFrames = () => (S.data ? S.data.frames : Math.round((S.recipe.duration || 6) * 24) + 1);
+
+// ------------------------------------------------------------ three.js scene
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+view.prepend(renderer.domElement);
+const scene3 = new THREE.Scene();
+scene3.background = new THREE.Color(0x0f1012);
+scene3.add(new THREE.HemisphereLight(0xffffff, 0x303035, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(4, 8, 6); scene3.add(sun);
+const world = new THREE.Group(); world.rotation.x = -Math.PI / 2; scene3.add(world);   // Blender z-up -> three y-up
+const grid = new THREE.GridHelper(40, 40, 0x3a3d44, 0x26282d); scene3.add(grid);
+const freeCam = new THREE.PerspectiveCamera(40, 1, 0.05, 200); freeCam.position.set(5, 4, 7);
+const controls = new OrbitControls(freeCam, renderer.domElement); controls.target.set(0, 1, 0); controls.update();
+const shotCam = new THREE.PerspectiveCamera(40, 9 / 16, 0.05, 200); world.add(shotCam);
+const gizmoCam = new THREE.PerspectiveCamera(40, 9 / 16, 0.05, 0.9); world.add(gizmoCam);   // short frustum, just to show where the shot camera looks
+const camHelper = new THREE.CameraHelper(gizmoCam); scene3.add(camHelper);
+function syncGizmo() { gizmoCam.position.copy(shotCam.position); gizmoCam.quaternion.copy(shotCam.quaternion); gizmoCam.fov = shotCam.fov; gizmoCam.aspect = shotCam.aspect; gizmoCam.updateProjectionMatrix(); gizmoCam.updateMatrixWorld(); camHelper.update(); }
+let useShot = false;
+const setGroup = new THREE.Group(); world.add(setGroup);
+const animGroup = new THREE.Group(); world.add(animGroup);
+const actorGroup = new THREE.Group(); world.add(actorGroup);
+let camPath = null;
+const matSet = new THREE.MeshStandardMaterial({color: 0x8c9099, roughness: 0.9, flatShading: true, transparent: true, opacity: 0.9});
+const matEdge = new THREE.LineBasicMaterial({color: 0x2b2e34});
+
+function meshFrom(o) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(o.v, 3));
+  g.setIndex(o.t); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, matSet);
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), matEdge));
+  return m;
+}
+function applyX(obj, x) { obj.position.set(x[0], x[1], x[2]); obj.quaternion.set(x[4], x[5], x[6], x[3]); obj.scale.set(x[7], x[8], x[9]); }
+
+// mannequin
+const LIMBS = [['neck', 'r_shoulder', .05], ['neck', 'l_shoulder', .05], ['r_shoulder', 'r_elbow', .045], ['r_elbow', 'r_wrist', .038],
+  ['l_shoulder', 'l_elbow', .045], ['l_elbow', 'l_wrist', .038], ['r_hip', 'r_knee', .065], ['r_knee', 'r_ankle', .05],
+  ['l_hip', 'l_knee', .065], ['l_knee', 'l_ankle', .05], ['r_hip', 'l_hip', .06]];
+const FINGERS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]];
+const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 10);
+const unitSph = new THREE.SphereGeometry(1, 18, 12);
+function makeActor(i) {
+  const col = ACOL[i % ACOL.length];
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({color: 0xd9dbe0, roughness: .8});
+  const rmat = new THREE.MeshStandardMaterial({color: 0xe0866f, roughness: .8});
+  const lmat = new THREE.MeshStandardMaterial({color: 0x7fa6e0, roughness: .8});
+  const limbs = LIMBS.map(([a, b, r]) => { const m = new THREE.Mesh(unitCyl, a.startsWith('r_') || b.startsWith('r_') && !a.startsWith('l_') ? (a === 'neck' || a === 'r_hip' && b === 'l_hip' ? skin : rmat) : b.startsWith('l_') || a.startsWith('l_') ? lmat : skin); m.userData = {a, b, r}; g.add(m); return m; });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skin); g.add(torso);
+  const head = new THREE.Mesh(unitSph, skin); g.add(head);
+  const nose = new THREE.Mesh(unitSph, new THREE.MeshStandardMaterial({color: col})); nose.scale.setScalar(.022); g.add(nose);
+  const handGeo = new THREE.BufferGeometry(); handGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(2 * 20 * 2 * 3), 3));
+  const hands = new THREE.LineSegments(handGeo, new THREE.LineBasicMaterial({color: 0xffffff})); g.add(hands);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.28, .32, 32), new THREE.MeshBasicMaterial({color: col, side: THREE.DoubleSide})); g.add(ring);
+  actorGroup.add(g);
+  return {g, limbs, torso, head, nose, hands, ring};
+}
+const V = (a, k) => new THREE.Vector3(a[3 * k], a[3 * k + 1], a[3 * k + 2]);
+const UP = new THREE.Vector3(0, 1, 0);
+function poseActor(A, pts, names) {
+  const P = n => V(pts, names.indexOf(n));
+  for (const m of A.limbs) {
+    const a = P(m.userData.a), b = P(m.userData.b), d = b.clone().sub(a), L = d.length();
+    m.position.copy(a).addScaledVector(d, .5);
+    m.quaternion.setFromUnitVectors(UP, d.normalize());
+    m.scale.set(m.userData.r, L, m.userData.r);
+  }
+  const sh = P('r_shoulder').add(P('l_shoulder')).multiplyScalar(.5), hp = P('r_hip').add(P('l_hip')).multiplyScalar(.5);
+  const z = sh.clone().sub(hp), len = z.length(); z.normalize();
+  const x = P('l_shoulder').sub(P('r_shoulder')); x.addScaledVector(z, -x.dot(z)).normalize();
+  const y = new THREE.Vector3().crossVectors(z, x);
+  A.torso.position.copy(hp).addScaledVector(z, len * .5);
+  A.torso.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  A.torso.scale.set(P('r_shoulder').distanceTo(P('l_shoulder')) * .95, .2, len * 1.05);
+  const hc = V(pts, 18 + 42); A.head.position.copy(hc); A.head.scale.set(.085, .095, .115);
+  const nz = P('nose'); A.nose.position.copy(nz);
+  const arr = A.hands.geometry.attributes.position.array; let k = 0;
+  for (let h = 0; h < 2; h++) for (const f of FINGERS) for (let j = 0; j < 4; j++) {
+    const p = V(pts, 18 + h * 21 + f[j]), q = V(pts, 18 + h * 21 + f[j + 1]);
+    arr[k++] = p.x; arr[k++] = p.y; arr[k++] = p.z; arr[k++] = q.x; arr[k++] = q.y; arr[k++] = q.z;
+  }
+  A.hands.geometry.attributes.position.needsUpdate = true;
+  const fa = P('r_ankle').add(P('l_ankle')).multiplyScalar(.5);
+  A.ring.position.set(hp.x, hp.y, .005);
+}
+let actors3 = [];
+function buildScene(d) {
+  for (const g of [setGroup, animGroup, actorGroup]) while (g.children.length) { const c = g.children[0]; c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); g.remove(c); }
+  for (const o of d.static) { const m = meshFrom(o); applyX(m, o.x); setGroup.add(m); }
+  for (const o of d.animated) { const m = meshFrom(o); m.userData.x = o.x; animGroup.add(m); }
+  actors3 = d.actors.map((a, i) => makeActor(i));
+  shotCam.fov = 2 * Math.atan(d.sensor_height / 2 / d.lens) * 180 / Math.PI;
+  shotCam.aspect = d.size[0] / d.size[1]; shotCam.updateProjectionMatrix(); syncGizmo();
+  if (camPath) { world.remove(camPath); camPath.geometry.dispose(); }
+  const pg = new THREE.BufferGeometry().setFromPoints(d.camera.map(c => new THREE.Vector3(c[0], c[1], c[2])));
+  camPath = new THREE.Line(pg, new THREE.LineBasicMaterial({color: 0xf0a43a})); camPath.visible = $('chkCamPath').checked; world.add(camPath);
+  $('scrub').max = d.frames - 1;
+  drawMarkers();
+  showFrame(Math.min(S.frame, d.frames - 1));
+}
+
+// ghost: instant preview of the selected move while the server rebuilds the scene
+function ghostPoints(ai, f) {
+  const G = S.ghost; if (!G || G.actor !== ai) return null;
+  const seg = S.recipe.actors[ai].moves[G.seg]; const next = S.recipe.actors[ai].moves[G.seg + 1];
+  const t = f / fps(); if (t < seg.at || (next && t >= next.at)) return null;
+  const lf = Math.min(G.frames.length - 1, Math.round((t - seg.at) * G.fps));
+  const L = G.frames[lf], W = S.data.actors[ai].frames[f], N = S.data.joints;
+  if (!L || !W) return null;
+  const pt = (a, n) => V(a, N.indexOf(n));
+  const feet = a => pt(a, 'r_ankle').add(pt(a, 'l_ankle')).multiplyScalar(.5);
+  const left = a => { const v = pt(a, 'l_hip').sub(pt(a, 'r_hip')); v.z = 0; return v.normalize(); };
+  const ang = Math.atan2(left(W).y, left(W).x) - Math.atan2(left(L).y, left(L).x);
+  const c = Math.cos(ang), s = Math.sin(ang), fl = feet(L), fw = feet(W);
+  const out = new Float32Array(L.length);
+  for (let k = 0; k < L.length; k += 3) {
+    const x = L[k] - fl.x, y = L[k + 1] - fl.y;
+    out[k] = c * x - s * y + fw.x; out[k + 1] = s * x + c * y + fw.y; out[k + 2] = L[k + 2];
+  }
+  return out;
+}
+
+function showFrame(f) {
+  S.frame = Math.max(0, Math.min(nFrames() - 1, f | 0));
+  $('scrub').value = S.frame;
+  const t = S.frame / fps();
+  $('clock').textContent = `frame ${S.frame} / ${nFrames() - 1} · ${t.toFixed(2)} s / ${(S.recipe.duration || 0).toFixed(2)} s`;
+  const d = S.data; if (!d) return;
+  for (const m of animGroup.children) applyX(m, m.userData.x[S.frame]);
+  d.actors.forEach((a, i) => {
+    const pts = ghostPoints(i, S.frame) || a.frames[S.frame];
+    poseActor(actors3[i], pts, d.joints);
+    actors3[i].ring.visible = i === S.sel.actor;
+  });
+  const c = d.camera[S.frame];
+  shotCam.position.set(c[0], c[1], c[2]); shotCam.quaternion.set(c[4], c[5], c[6], c[3]); shotCam.updateMatrixWorld(); syncGizmo();
+  const here = S.notes.filter(n => !n.resolved && Math.abs(n.frame - S.frame) <= 2);
+  $('hud').innerHTML = here.map(n => `<div style="color:var(--note)">● f${n.frame}: ${esc(n.text)}</div>`).join('');
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); freeCam.aspect = w / h; freeCam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+let last = performance.now(), acc = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (S.playing && S.data) { acc += (now - last) / 1000; const step = 1 / fps(); while (acc >= step) { acc -= step; showFrame(S.frame + 1 >= nFrames() ? 0 : S.frame + 1); } }
+  last = now;
+  const w = view.clientWidth, h = view.clientHeight;
+  if (useShot && S.data) {
+    const ar = shotCam.aspect; let vw = h * ar, vh = h; if (vw > w) { vw = w; vh = w / ar; }
+    renderer.setScissorTest(false); renderer.setClearColor(0x050506); renderer.clear();
+    renderer.setViewport((w - vw) / 2, (h - vh) / 2, vw, vh); renderer.setScissor((w - vw) / 2, (h - vh) / 2, vw, vh); renderer.setScissorTest(true);
+    camHelper.visible = false; if (camPath) camPath.visible = false;
+    renderer.render(scene3, shotCam);
+    renderer.setScissorTest(false);
+  } else {
+    renderer.setViewport(0, 0, w, h);
+    camHelper.visible = true; if (camPath) camPath.visible = $('chkCamPath').checked;
+    renderer.render(scene3, freeCam);
+  }
+}
+requestAnimationFrame(loop);
+
+// ------------------------------------------------------------ timeline
+function drawMarkers() {
+  const tr = $('track'); tr.querySelectorAll('.mk').forEach(e => e.remove());
+  const n = nFrames() - 1 || 1, pos = f => `calc(${(f / n) * 100}% )`;
+  const names = S.recipe.actors.map(a => a.name);
+  if (S.data) for (const k of S.data.keys) {
+    const f = Math.round(k.t * fps()); const e = document.createElement('div'); e.className = 'mk';
+    e.style.left = pos(f); e.style.background = hex(ACOL[names.indexOf(k.actor) % ACOL.length] || 0xffffff);
+    e.style.opacity = k.kind === 'move' ? 1 : .6; e.title = `${k.actor}: ${k.what} at ${k.t.toFixed(2)} s (frame ${f})`;
+    e.onclick = () => showFrame(f); tr.appendChild(e);
+  }
+  for (const nt of S.notes) {
+    const e = document.createElement('div'); e.className = 'mk note' + (nt.resolved ? ' res' : '');
+    e.style.left = pos(nt.frame); e.title = `frame ${nt.frame} (${nt.t.toFixed(2)} s): ${nt.text}`;
+    e.onclick = () => { showFrame(nt.frame); tab('notes'); }; tr.appendChild(e);
+  }
+}
+$('scrub').oninput = e => showFrame(+e.target.value);
+$('tStart').onclick = () => showFrame(0);
+$('tPrev').onclick = () => showFrame(S.frame - 1);
+$('tNext').onclick = () => showFrame(S.frame + 1);
+$('tPlay').onclick = () => { S.playing = !S.playing; $('tPlay').textContent = S.playing ? '⏸' : '▶'; };
+addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (e.key === ' ') { e.preventDefault(); $('tPlay').click(); }
+  else if (e.key === 'ArrowLeft') showFrame(S.frame - (e.shiftKey ? fps() : 1));
+  else if (e.key === 'ArrowRight') showFrame(S.frame + (e.shiftKey ? fps() : 1));
+  else if (e.key === 'Home') showFrame(0);
+});
+$('vDirector').onclick = () => { useShot = false; $('vDirector').classList.add('on'); $('vShot').classList.remove('on'); };
+$('vShot').onclick = () => { useShot = true; $('vShot').classList.add('on'); $('vDirector').classList.remove('on'); };
+$('chkCamPath').onchange = () => { if (camPath) camPath.visible = $('chkCamPath').checked; };
+$('vFocus').onclick = () => {
+  const a = actors3[S.sel.actor]; if (!a) return;
+  const p = new THREE.Vector3(); a.torso.getWorldPosition(p);
+  controls.target.copy(p); freeCam.position.copy(p).add(new THREE.Vector3(2.2, 1.0, 2.6)); controls.update();
+};
+
+// ------------------------------------------------------------ scene refresh
+let refreshTimer = null, refreshSeq = 0;
+function changed(delay = 700) {
+  syncJson(); renderSceneForm(true);
+  clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, delay);
+}
+async function refresh() {
+  const seq = ++refreshSeq; $('busy').style.display = 'block'; status('Updating scene…');
+  try {
+    const d = await apiPost('/scene_data', {recipe: S.recipe});
+    if (seq !== refreshSeq) return;
+    S.data = d; S.report = d.report; S.ghost = null;
+    buildScene(d); showIssues(d.report);
+    $('promptText').textContent = d.report.video_prompt || '';
+    status(d.report.ok ? 'Scene OK' : `${d.report.issues.length} check(s) to look at`, d.report.ok ? 'good' : '');
+  } catch (e) { if (seq === refreshSeq) status(String(e.message || e), 'bad'); }
+  finally { if (seq === refreshSeq) $('busy').style.display = 'none'; }
+}
+function showIssues(rep) {
+  const html = !rep ? '' : rep.issues.length === 0 ? '<div class="ok">No problems found.</div>'
+    : rep.issues.map(i => `<div data-when="${esc(i.when)}">${esc(i.code)} · ${esc(i.message)} <span class="muted">${esc(i.when)}</span></div>`).join('');
+  for (const id of ['issues1', 'issues2']) { const el = $(id); if (!el) continue; el.innerHTML = html;
+    el.querySelectorAll('[data-when]').forEach(e => e.onclick = () => { const m = /([\d.]+)/.exec(e.dataset.when); if (m) showFrame(Math.round(+m[1] * fps())); }); }
+}
+function syncJson() { $('recipeText').value = JSON.stringify(S.recipe, null, 1); }
+$('btnApplyJson').onclick = () => {
+  try { S.recipe = JSON.parse($('recipeText').value); S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh(); }
+  catch (e) { status('JSON error: ' + e.message, 'bad'); }
+};
+$('btnCopyPrompt').onclick = () => navigator.clipboard.writeText($('promptText').textContent).then(() => status('Prompt copied', 'good'));
+$('btnUpdate').onclick = refresh;
+
+// ------------------------------------------------------------ scene form
+function field(label, html) { return `<div class="row"><label>${label}</label>${html}</div>`; }
+function opts(list, cur) { return list.map(v => { const [val, txt] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(val)}"${String(val) === String(cur) ? ' selected' : ''}>${esc(txt)}</option>`; }).join(''); }
+const PROP_TYPES = ['phone', 'book', 'cup', 'bottle', 'bag', 'box'];
+const PRESETS = ['push_in', 'orbit', 'push_orbit', 'static', 'track_back', 'pan_reveal_orbit', 'kata_drift'];
+function renderSceneForm(keepFocus) {
+  if (keepFocus && $('pane-scene').contains(document.activeElement)) return;
+  const r = S.recipe, cam = r.camera || (r.camera = {});
+  const setName = typeof r.set === 'string' ? r.set : (r.set && r.set.name) || 'empty';
+  const moveNames = S.moves.map(m => m.name);
+  let h = '<h3>Shot</h3>';
+  h += field('Set', `<select data-k="set">${opts(Object.keys(S.sets).length ? Object.keys(S.sets) : [setName], setName)}</select>`);
+  h += field('Length', `<input type="number" data-k="duration" min="2" max="15" step="0.5" value="${r.duration || 8}"> s`);
+  h += field('Frame', `<select data-k="size">${opts(['720x1280', '1280x720', '720x720', '768x1344', '1344x768', '576x1024', '1024x576'], r.size || '720x1280')}</select>`);
+  h += '<h3>Camera</h3>';
+  const mode = cam.preset ? cam.preset : 'keys';
+  h += field('Move', `<select data-k="cam.mode">${opts([...PRESETS, ['keys', 'custom keys (Recipe tab)']], mode)}</select>`);
+  if (cam.preset) h += field('Target', `<select data-k="cam.target">${opts(r.actors.map(a => a.name), cam.target)}</select>`);
+  h += field('Lens', `<input type="number" data-k="cam.lens" min="12" max="135" value="${cam.lens || 35}"> mm`);
+  h += field('Handheld', `<input type="number" data-k="cam.handheld" min="0" max="0.05" step="0.002" value="${cam.handheld ?? 0.004}">`);
+  h += '<h3>People</h3>';
+  r.actors.forEach((a, i) => {
+    h += `<div class="card" style="border-left:3px solid ${hex(ACOL[i % ACOL.length])}"><div class="hd"><input data-a="${i}" data-k="name" value="${esc(a.name)}">
+      <button class="small" data-act="selActor" data-a="${i}">Select</button><span class="grow"></span><button class="small" data-act="delActor" data-a="${i}">Remove</button></div>`;
+    h += `<div class="row"><label>Mark</label>x <input type="number" step="0.1" data-a="${i}" data-k="mark0" value="${(a.mark || [0, 0])[0]}"> y <input type="number" step="0.1" data-a="${i}" data-k="mark1" value="${(a.mark || [0, 0])[1]}"> h <input type="number" step="0.01" data-a="${i}" data-k="height" value="${a.height || 1.7}"></div>`;
+    h += '<table class="mini"><tr class="muted"><td>Move</td><td style="width:62px">at (s)</td><td style="width:84px">face</td><td style="width:22px"></td></tr>';
+    a.moves.forEach((m, j) => {
+      h += `<tr><td><input list="moveList" data-a="${i}" data-m="${j}" data-k="move" value="${esc(m.move)}"></td>
+        <td><input type="number" step="0.1" data-a="${i}" data-m="${j}" data-k="at" value="${m.at ?? 0}" ${j === 0 ? 'disabled' : ''}></td>
+        <td><input data-a="${i}" data-m="${j}" data-k="face" value="${esc(m.face ?? '')}" placeholder="keep"></td>
+        <td><button class="small" data-act="delMove" data-a="${i}" data-m="${j}">×</button></td></tr>`;
+    });
+    h += `</table><div class="row"><button class="small" data-act="addMove" data-a="${i}">+ move</button><button class="small" data-act="addProp" data-a="${i}">+ prop</button></div>`;
+    (a.props || []).forEach((p, j) => {
+      h += `<div class="row"><label>Prop</label><select data-a="${i}" data-p="${j}" data-k="type">${opts(PROP_TYPES, p.type)}</select>
+        <select data-a="${i}" data-p="${j}" data-k="hand">${opts([['r', 'right hand'], ['l', 'left hand']], p.hand || 'r')}</select>
+        <input type="number" step="0.1" data-a="${i}" data-p="${j}" data-k="from" value="${p.from ?? 0}" title="from (s)">–<input type="number" step="0.1" data-a="${i}" data-p="${j}" data-k="to" value="${p.to ?? r.duration}" title="to (s)">
+        <button class="small" data-act="delProp" data-a="${i}" data-p="${j}">×</button></div>`;
+    });
+    h += '</div>';
+  });
+  h += `<button data-act="addActor">+ Add person</button><datalist id="moveList">${moveNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  h += '<h3>Checks</h3><div id="issues1" class="issues"></div>';
+  $('pane-scene').innerHTML = h;
+  showIssues(S.report);
+}
+$('pane-scene').addEventListener('change', e => {
+  const el = e.target, k = el.dataset.k; if (!k) return;
+  const r = S.recipe, v = el.type === 'number' ? parseFloat(el.value) : el.value;
+  const i = el.dataset.a !== undefined ? +el.dataset.a : null;
+  if (k === 'set') r.set = v;
+  else if (k === 'duration') r.duration = v;
+  else if (k === 'size') r.size = v;
+  else if (k === 'cam.mode') { if (v === 'keys') { delete r.camera.preset; r.camera.keys = r.camera.keys || [{t: 0, pos: [0, -5, 1.5], look: r.actors[0] ? r.actors[0].name : [0, 0, 1.2]}]; } else { r.camera.preset = v; delete r.camera.keys; delete r.camera.follow; r.camera.target = r.camera.target || (r.actors[0] || {}).name; } }
+  else if (k === 'cam.target') r.camera.target = v;
+  else if (k === 'cam.lens') r.camera.lens = v;
+  else if (k === 'cam.handheld') r.camera.handheld = v;
+  else if (i !== null) {
+    const a = r.actors[i];
+    if (el.dataset.m !== undefined) { const m = a.moves[+el.dataset.m]; if (k === 'face') { const s = el.value.trim(); if (!s) delete m.face; else m.face = isFinite(+s) ? +s : s; } else m[k] = v; }
+    else if (el.dataset.p !== undefined) a.props[+el.dataset.p][k] = v;
+    else if (k === 'name') { const old = a.name; a.name = v; if (r.camera.target === old) r.camera.target = v; }
+    else if (k === 'mark0') a.mark = [v, (a.mark || [0, 0])[1]];
+    else if (k === 'mark1') a.mark = [(a.mark || [0, 0])[0], v];
+    else if (k === 'height') a.height = v;
+  }
+  changed();
+  renderPose();
+});
+$('pane-scene').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const r = S.recipe, i = +b.dataset.a, act = b.dataset.act;
+  if (act === 'addActor') { const n = r.actors.length; r.actors.push({name: 'person' + (n + 1), mark: [n * 1.0, 0], moves: [{move: 'stand', face: 'camera'}]}); }
+  else if (act === 'delActor') { if (r.actors.length > 1) r.actors.splice(i, 1); S.sel = {actor: 0, seg: 0, key: -1}; }
+  else if (act === 'selActor') { S.sel = {actor: i, seg: 0, key: -1}; tab('pose'); renderPose(); showFrame(S.frame); return; }
+  else if (act === 'addMove') { const a = r.actors[i], lastAt = a.moves.length ? (a.moves[a.moves.length - 1].at || 0) : 0; a.moves.push({move: 'stand', at: +(Math.min(r.duration - 0.5, Math.max(S.frame / fps(), lastAt + 0.5))).toFixed(2)}); }
+  else if (act === 'delMove') { const a = r.actors[i]; if (a.moves.length > 1) a.moves.splice(+b.dataset.m, 1); a.moves[0].at = 0; }
+  else if (act === 'addProp') { const a = r.actors[i]; (a.props = a.props || []).push({type: 'phone', hand: 'r'}); }
+  else if (act === 'delProp') r.actors[i].props.splice(+b.dataset.p, 1);
+  else return;
+  renderSceneForm(); changed(300); renderPose();
+});
+
+// ------------------------------------------------------------ pose editor
+const GROUPS = [
+  ['torso', 'Torso', [['bend', 'bend fwd'], ['side', 'lean left'], ['turn', 'turn left']]],
+  ['head', 'Head', [['nod', 'nod down'], ['tilt', 'tilt left'], ['turn', 'turn left']]],
+  ['hips', 'Hips', [['down', 'lower (m)'], ['forward', 'forward'], ['left', 'left']]],
+  ['shoulders', 'Shoulders', [['up', 'shrug (m)']]],
+  ['arm_r', 'Right arm', 'arm'], ['arm_l', 'Left arm', 'arm'],
+  ['leg_r', 'Right leg', [['lift', 'lift (m)'], ['forward', 'forward'], ['out', 'out']]],
+  ['leg_l', 'Left leg', [['lift', 'lift (m)'], ['forward', 'forward'], ['out', 'out']]],
+  ['hand_r', 'Right hand', 'hand'], ['hand_l', 'Left hand', 'hand'],
+];
+const ARM_ANG = [['side', 'out to side'], ['front', 'forward/up'], ['elbow', 'elbow bend'], ['twist', 'forearm up']];
+const REACH = [['forward', 'forward (m)'], ['up', 'up (m)'], ['left', 'left (m)']];
+function lim(g, k) {
+  const L = (S.poses && S.poses.limits) || {}; const grp = g.startsWith('arm') ? 'arm' : g.startsWith('leg') ? 'leg' : g;
+  const v = L[`${grp}.${k}`]; if (v) return v;
+  return g.startsWith('arm') ? [-0.4, 0.4] : [-1, 1];
+}
+const stepFor = (lo, hi) => (hi - lo) > 5 ? 1 : 0.01;
+function segOf() { const a = S.recipe.actors[S.sel.actor]; return a && a.moves[S.sel.seg]; }
+function renderPose() {
+  const r = S.recipe, a = r.actors[S.sel.actor];
+  if (!a) { $('pane-pose').innerHTML = '<p class="muted">Add a person first.</p>'; return; }
+  if (!a.moves[S.sel.seg]) S.sel.seg = 0;
+  const seg = a.moves[S.sel.seg]; seg.layers = seg.layers || [];
+  const keys = seg.layers;
+  if (S.sel.key >= keys.length) S.sel.key = keys.length - 1;
+  const t = S.frame / fps(), lt = +(t - (seg.at || 0)).toFixed(2);
+  let h = `<div class="row"><label>Person</label><select id="pActor">${opts(r.actors.map((x, i) => [i, x.name]), S.sel.actor)}</select></div>`;
+  h += `<div class="row"><label>Move</label><select id="pSeg">${opts(a.moves.map((m, j) => [j, `${j + 1}. ${m.move} @ ${(m.at || 0)} s`]), S.sel.seg)}</select></div>`;
+  h += `<p class="muted">Keys are poses at a moment of this move. Values ease from key to key. Playhead is ${lt >= 0 ? lt + ' s into this move' : 'before this move'}.</p>`;
+  h += `<div class="row"><button id="pAddKey" class="primary">+ Key at playhead</button>
+        <select id="pPose"><option value="">+ pose…</option>${opts(Object.entries((S.poses || {}).poses || {}).map(([k, d]) => [k, k.replace(/_/g, ' ')]), '')}</select>
+        <select id="pGest"><option value="">+ gesture…</option>${opts(Object.entries((S.poses || {}).gestures || {}).map(([k, d]) => [k, k.replace(/_/g, ' ')]), '')}</select></div>`;
+  h += '<h3>Keys</h3><div class="keylist">' + (keys.length ? keys.map((k, i) => {
+    const what = k.gesture ? 'gesture: ' + k.gesture : k.pose ? 'pose: ' + k.pose + (Object.keys(k).length > 2 ? ' +' : '') : Object.keys(k).filter(c => !['t', 'w'].includes(c)).join(', ') || 'empty';
+    const fr = Math.round(((seg.at || 0) + (+k.t || 0)) * fps());
+    return `<div data-key="${i}" class="${i === S.sel.key ? 'on' : ''}"><span>${(+k.t).toFixed(2)} s · ${esc(what)}</span><span class="muted">f${fr}</span></div>`;
+  }).join('') : '<p class="muted">No keys yet: the motion capture plays as recorded.</p>') + '</div>';
+  const k = keys[S.sel.key];
+  if (k) {
+    h += `<h3>Key at ${(+k.t).toFixed(2)} s</h3><div class="row"><label>Time</label><input type="number" id="kT" step="0.05" value="${k.t}"> s
+          <button class="small" id="kHere">move to playhead</button><button class="small" id="kDel">Delete key</button></div>`;
+    if (k.gesture) h += `<p>Gesture <b>${esc(k.gesture)}</b>: ${esc(((S.poses || {}).gestures || {})[k.gesture] || '')}</p>`;
+    else {
+      if (k.pose) h += `<p>Starts from pose <b>${esc(k.pose)}</b>. Controls you set below override it.</p>`;
+      h += `<div class="ctl"><span>weight</span><input type="range" min="0" max="1" step="0.05" data-g="w" value="${k.w ?? 1}"><output>${k.w ?? 1}</output></div>`;
+      for (const [g, label, spec] of GROUPS) {
+        const on = g in k, v = k[g] || {};
+        h += `<div class="grp${on ? '' : ' off'}"><div class="row"><label style="min-width:auto"><input type="checkbox" data-en="${g}" ${on ? 'checked' : ''}> <b>${label}</b></label></div>`;
+        if (spec === 'hand') h += `<div class="row sub"><label>shape</label><select data-g="${g}" data-c="shape">${opts((S.poses || {}).hand_shapes || ['relaxed'], v.shape || 'relaxed')}</select></div>`;
+        else if (spec === 'arm') {
+          const reach = 'to' in v || (!('side' in v || 'front' in v || 'elbow' in v) && ('forward' in v || 'up' in v || 'left' in v));
+          h += `<div class="row sub"><label>mode</label><select data-g="${g}" data-c="mode">${opts([['ang', 'angles'], ['reach', 'reach to a body spot']], reach ? 'reach' : 'ang')}</select>`;
+          if (reach) h += ` <select data-g="${g}" data-c="to">${opts([['', 'floor under her'], ...((S.poses || {}).reach_anchors || []).map(x => [x, x.replace(/_/g, ' ')])], v.to || '')}</select>`;
+          h += '</div>';
+          for (const [c, lab] of (reach ? REACH : ARM_ANG)) h += ctlRow(g, c, lab, v[c] ?? (reach ? 0 : {side: 8, front: 4, elbow: 10, twist: 0}[c]), reach ? [-0.6, 0.6] : lim(g, c));
+        } else for (const [c, lab] of spec) h += ctlRow(g, c, lab, v[c] ?? 0, lim(g, c));
+        h += '</div>';
+      }
+    }
+  }
+  h += `<h3>Save for reuse</h3>
+    <div class="row"><input id="sName" placeholder="name, e.g. coffee_sip" style="width:170px"><input id="sDesc" placeholder="description" style="width:150px"></div>
+    <div class="row"><button id="sMove">Save this move</button><button id="sPose" ${k && !k.gesture ? '' : 'disabled'}>Save selected key as a pose</button></div>
+    <p class="muted">Saved moves show up in the move list and in search_moves for Grok and Claude.</p>`;
+  $('pane-pose').innerHTML = h;
+}
+function ctlRow(g, c, lab, val, [lo, hi]) {
+  return `<div class="ctl sub"><span>${lab}</span><input type="range" min="${lo}" max="${hi}" step="${stepFor(lo, hi)}" data-g="${g}" data-c="${c}" value="${val}"><output>${val}</output></div>`;
+}
+function curKey() { const s = segOf(); return s && s.layers && s.layers[S.sel.key]; }
+function poseEdited(full) { renderPoseOutputs(); ghostSoon(); changed(1500); if (full) renderPose(); }
+function renderPoseOutputs() { $('pane-pose').querySelectorAll('input[type=range]').forEach(r => r.nextElementSibling.textContent = r.value); }
+$('pane-pose').addEventListener('input', e => {
+  const el = e.target, k = curKey(); if (!k || el.type !== 'range') return;
+  const g = el.dataset.g, c = el.dataset.c, v = parseFloat(el.value);
+  if (g === 'w') k.w = v;
+  else {
+    k[g] = k[g] || {}; k[g][c] = v;
+    const en = $('pane-pose').querySelector(`[data-en="${g}"]`);   // moving a slider switches its group on
+    if (en && !en.checked) { en.checked = true; en.closest('.grp').classList.remove('off'); }
+  }
+  poseEdited(false);
+});
+$('pane-pose').addEventListener('change', e => {
+  const el = e.target, a = S.recipe.actors[S.sel.actor];
+  if (el.id === 'pActor') { S.sel = {actor: +el.value, seg: 0, key: -1}; renderPose(); showFrame(S.frame); return; }
+  if (el.id === 'pSeg') { S.sel.seg = +el.value; S.sel.key = -1; renderPose(); return; }
+  const seg = segOf(); if (!seg) return;
+  const t = +Math.max(0, S.frame / fps() - (seg.at || 0)).toFixed(2);
+  if (el.id === 'pPose' && el.value) { seg.layers.push({t, pose: el.value}); sortKeys(seg, t); poseEdited(true); return; }
+  if (el.id === 'pGest' && el.value) { seg.layers.push({t, gesture: el.value}); sortKeys(seg, t); poseEdited(true); return; }
+  if (el.id === 'kT') { const k = curKey(); k.t = Math.max(0, parseFloat(el.value) || 0); sortKeys(seg, k.t); poseEdited(true); return; }
+  const k = curKey(); if (!k) return;
+  if (el.dataset.en) { const g = el.dataset.en; if (el.checked) k[g] = defaultCtl(g); else delete k[g]; poseEdited(true); return; }
+  if (el.dataset.c === 'shape') { k[el.dataset.g] = {shape: el.value}; poseEdited(false); return; }
+  if (el.dataset.c === 'mode') { k[el.dataset.g] = el.value === 'reach' ? {to: 'chest', forward: 0.1} : defaultCtl(el.dataset.g); poseEdited(true); return; }
+  if (el.dataset.c === 'to') { const v = k[el.dataset.g] || {}; if (el.value) v.to = el.value; else delete v.to; k[el.dataset.g] = v; poseEdited(false); return; }
+});
+function defaultCtl(g) { return g.startsWith('arm') ? {side: 8, front: 4, elbow: 10} : g.startsWith('hand') ? {shape: 'relaxed'} : g.startsWith('leg') ? {lift: 0} : g === 'hips' ? {down: 0} : g === 'shoulders' ? {up: 0} : {}; }
+function sortKeys(seg, t) { seg.layers.sort((a, b) => (+a.t || 0) - (+b.t || 0)); S.sel.key = seg.layers.findIndex(k => +k.t === +t); }
+$('pane-pose').addEventListener('click', async e => {
+  const kd = e.target.closest('[data-key]'); const seg = segOf();
+  if (kd) { S.sel.key = +kd.dataset.key; renderPose(); showFrame(Math.round(((seg.at || 0) + (+seg.layers[S.sel.key].t || 0)) * fps())); return; }
+  const id = e.target.id; if (!seg) return;
+  const t = +Math.max(0, S.frame / fps() - (seg.at || 0)).toFixed(2);
+  if (id === 'pAddKey') { const have = seg.layers.findIndex(k => +k.t === t && !k.pose && !k.gesture); if (have >= 0) { S.sel.key = have; renderPose(); return; } seg.layers.push({t}); sortKeys(seg, t); renderPose(); changed(); }
+  else if (id === 'kDel') { seg.layers.splice(S.sel.key, 1); S.sel.key = -1; poseEdited(true); }
+  else if (id === 'kHere') { const k = curKey(); k.t = t; sortKeys(seg, t); poseEdited(true); }
+  else if (id === 'sMove' || id === 'sPose') {
+    const name = $('sName').value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+    if (!name) { status('Type a name first', 'bad'); return; }
+    let base = seg.move, layers = structuredClone(seg.layers);
+    try {
+      const def = await apiGet('/moves/' + encodeURIComponent(seg.move));
+      if (def.custom) { base = def.base; layers = [...(def.layers || []), ...layers]; }
+      if (id === 'sPose') { const k = structuredClone(curKey()); k.t = 0; base = 'stand'; layers = [k]; }
+      const out = await apiPost('/moves/save', {name, base, layers, desc: $('sDesc').value || (id === 'sPose' ? 'Saved pose' : 'Saved move'), tags: id === 'sPose' ? 'pose custom' : 'custom'});
+      status(`Saved "${out.saved.name}". Use it as a move anywhere.`, 'good'); await loadMoves(); renderSceneForm();
+    } catch (err) { status(String(err.message || err), 'bad'); }
+  }
+});
+let ghostTimer = null;
+function ghostSoon() {
+  clearTimeout(ghostTimer);
+  ghostTimer = setTimeout(async () => {
+    const a = S.recipe.actors[S.sel.actor], seg = segOf(); if (!seg || !S.data) return;
+    const next = a.moves[S.sel.seg + 1], dur = (next ? next.at : S.recipe.duration) - (seg.at || 0);
+    try {
+      const g = await apiPost('/pose_frames', {move: Object.assign({}, seg, {duration: Math.max(0.5, dur)}), height: a.height || 1.7, fps: fps(), duration: Math.max(0.5, dur)});
+      S.ghost = {actor: S.sel.actor, seg: S.sel.seg, frames: g.frames, fps: g.fps}; showFrame(S.frame);
+      if (g.warnings.length) status('Limit: ' + g.warnings[0]);
+    } catch (err) { status(String(err.message || err), 'bad'); }
+  }, 120);
+}
+
+// ------------------------------------------------------------ notes
+function renderNotes() {
+  const t = S.frame / fps();
+  let h = `<div class="row"><b>Note at frame ${S.frame} (${t.toFixed(2)} s)</b></div>
+    <div class="row"><select id="nActor"><option value="">whole shot</option>${opts(S.recipe.actors.map(a => a.name), S.recipe.actors[S.sel.actor] ? S.recipe.actors[S.sel.actor].name : '')}</select></div>
+    <textarea id="nText" rows="3" placeholder="e.g. left hand goes through the car here; she should look at him"></textarea>
+    <div class="row"><button id="nAdd" class="primary">Add note</button><span class="muted">Notes are saved with the shot. Claude and Grok read them with get_notes.</span></div>`;
+  h += `<h3>${S.notes.length} note(s)</h3>`;
+  h += S.notes.map(n => `<div class="note${n.resolved ? ' res' : ''}" data-f="${n.frame}"><div class="meta"><span>frame ${n.frame} · ${n.t.toFixed(2)} s${n.actor ? ' · ' + esc(n.actor) : ''} · ${esc(n.on || 'scene')}</span>
+     <label><input type="checkbox" data-res="${n.id}" ${n.resolved ? 'checked' : ''}> done</label></div><div>${esc(n.text)}</div>${n.reply ? `<div class="muted">↳ ${esc(n.reply)}</div>` : ''}</div>`).join('');
+  $('pane-notes').innerHTML = h;
+}
+async function addNote(text, on) {
+  const name = await ensureSaved(); if (!name) return;
+  try {
+    await apiPost('/notes/' + name, {frame: S.frame, fps: fps(), text, actor: on === 'render' ? null : ($('nActor') ? $('nActor').value || null : null), on});
+    S.notes = await apiGet('/notes/' + name); renderNotes(); drawMarkers(); showFrame(S.frame); status('Note added', 'good');
+  } catch (e) { status(String(e.message || e), 'bad'); }
+}
+$('pane-notes').addEventListener('click', async e => {
+  if (e.target.id === 'nAdd') { const t = $('nText').value.trim(); if (t) addNote(t, 'scene'); return; }
+  if (e.target.dataset.res) {
+    const name = shotName(); try { await apiPost(`/notes/${name}/resolve`, {id: e.target.dataset.res, resolved: e.target.checked}); S.notes = await apiGet('/notes/' + name); renderNotes(); drawMarkers(); } catch (err) { status(String(err.message || err), 'bad'); }
+    return;
+  }
+  const n = e.target.closest('[data-f]'); if (n) showFrame(+n.dataset.f);
+});
+
+// ------------------------------------------------------------ shots
+const shotName = () => $('shotName').value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+async function ensureSaved() {
+  let name = shotName();
+  if (!name) { name = prompt('Name this shot first (lowercase, e.g. cafe_phone_call):') || ''; name = name.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_'); $('shotName').value = name; }
+  if (!name) return null;
+  try { await apiPost('/shots/save', {name, recipe: S.recipe}); return name; } catch (e) { status(String(e.message || e), 'bad'); return null; }
+}
+$('btnSave').onclick = async () => { const n = await ensureSaved(); if (n) { status(`Saved shot "${n}"`, 'good'); loadShotList(); } };
+$('btnLoad').onclick = async () => {
+  const name = shotName(); if (!name) return;
+  try { const d = await apiGet('/shots/' + name); S.recipe = d.recipe; S.notes = d.notes || []; S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh(); status(`Loaded "${name}"`, 'good'); }
+  catch (e) { status(String(e.message || e), 'bad'); }
+};
+$('btnNew').onclick = () => { S.recipe = structuredClone(DEFAULT); S.notes = []; $('shotName').value = ''; S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh(); };
+async function loadShotList() { try { const l = await apiGet('/shots'); $('shotList').innerHTML = l.map(s => `<option value="${esc(s.name)}">${esc(s.desc || '')}${s.open_notes ? ` (${s.open_notes} open notes)` : ''}</option>`).join(''); } catch {} }
+
+// ------------------------------------------------------------ render
+let job = null;
+$('btnRender').onclick = async () => {
+  try {
+    await ensureSaved();
+    const r = await apiPost('/render', {recipe: S.recipe}); job = r.job; status('Rendering… (about 1-2 minutes)');
+    const poll = async () => {
+      const st = await apiGet('/jobs/' + job);
+      if (st.status === 'done') { showRendered(st); status('Render done', 'good'); }
+      else if (st.status === 'failed') status('Render failed: ' + st.error, 'bad');
+      else { status(`Rendering… ${Math.round((st.progress || 0) * 100)}%`); setTimeout(poll, 4000); }
+    };
+    setTimeout(poll, 3000);
+  } catch (e) { status(String(e.message || e), 'bad'); }
+};
+function showRendered(st) {
+  const url = n => (st.links && st.links[n]) || fileUrl(st.job, n);
+  $('rendered').style.display = 'flex';
+  $('rendVideo').src = url('preview.mp4');
+  $('rLinks').innerHTML = (st.files || []).map(f => `<a href="${url(f)}" target="_blank" style="color:var(--accent)">${f}</a>`).join(' · ');
+  $('rendInfo').textContent = `job ${st.job}`;
+}
+const rv = $('rendVideo');
+const rFrame = () => Math.round(rv.currentTime * fps());
+rv.ontimeupdate = () => { $('rClock').textContent = `frame ${rFrame()} · ${rv.currentTime.toFixed(2)} s`; };
+$('rPrev').onclick = () => { rv.pause(); rv.currentTime = Math.max(0, (rFrame() - 1) / fps() + 0.001); };
+$('rNext').onclick = () => { rv.pause(); rv.currentTime = (rFrame() + 1) / fps() + 0.001; };
+$('rClose').onclick = () => { $('rendered').style.display = 'none'; rv.pause(); };
+$('rAddNote').onclick = () => { const t = $('rNote').value.trim(); if (!t) return; showFrame(rFrame()); addNote(t, 'render'); $('rNote').value = ''; };
+
+// ------------------------------------------------------------ tabs + boot
+function tab(name) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + name));
+  if (name === 'notes') renderNotes();
+  if (name === 'pose') renderPose();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+function renderAll() { renderSceneForm(); renderPose(); renderNotes(); syncJson(); drawMarkers(); }
+async function loadMoves() { S.moves = await apiGet('/moves?limit=50'); }
+(async () => {
+  try {
+    [S.sets, S.poses] = await Promise.all([apiGet('/sets'), apiGet('/poses')]);
+    await loadMoves();
+  } catch (e) { status('Could not reach the render service: ' + (e.message || e), 'bad'); }
+  const q = new URLSearchParams(location.search).get('shot');
+  if (q) { $('shotName').value = q; $('btnLoad').click(); } else { renderAll(); refresh(); }
+  loadShotList();
+})();
+</script>
+</body>
+</html>

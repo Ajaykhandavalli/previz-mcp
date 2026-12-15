@@ -30,6 +30,27 @@ curl http://127.0.0.1:8790/health
 | POST | `/render` | Queue a render. Returns a job id |
 | GET | `/jobs/{id}` | Job status, files and links |
 | GET | `/files/{id}/{name}` | Download an output file |
+| GET | `/studio` | Previz Studio, the director UI (3D viewer, timeline, scene and pose editors, notes) |
+| POST | `/scene_data` | Per-frame scene for the studio viewer (set meshes, camera, every joint), about 3 s |
+| POST | `/pose_frames` | Joint positions of one move with layers, for the studio's live pose preview |
+| GET | `/moves/{name}` | One move's definition (custom moves include base and layers) |
+| GET | `/shots`, `/shots/{name}` | Saved shots (name + recipe; the single shot includes its notes) |
+| POST | `/shots/save` | Save a shot: `{"name", "recipe", "desc"?}` |
+| GET/POST | `/notes/{shot}` | Frame-exact notes: `{"frame", "fps"?, "text", "actor"?, "by"?, "on"?}` |
+| POST | `/notes/{shot}/resolve` | Mark a note done: `{"id", "resolved"?, "reply"?}` |
+
+## Previz Studio (director UI)
+
+`/studio` is one page that lets a person take over a shot:
+
+- **Viewer**: free 3D view or the shot camera, with a timeline that shows frame and second, move starts, pose keys and notes.
+- **Scene tab**: set, length, frame, camera preset and lens, people (mark, height, moves with start time and facing, props).
+- **Pose tab**: add keys at the playhead, poses and gestures, and slider controls for torso, head, hips, shoulders, arms, hands and legs. A live ghost shows the change at once; the full scene refreshes after a moment. Save the result as a reusable move or a single pose.
+- **Notes tab**: notes pinned to an exact frame and second. Notes are stored with the shot, and an LLM reads them with the shot (`GET /shots/{name}`), fixes the recipe and marks them done with a reply.
+- **Recipe tab**: the raw recipe JSON and the auto-written video prompt.
+- **Render guide video**: renders and plays the result with frame stepping, and lets you add a note at the frame on screen.
+
+On the VPS it is reached through an n8n webhook proxy (one secret URL; `?p=<path>` for GET, `{"path","body"}` POST for the rest). three.js r170 is vendored under `previz/static` (MIT, see `LICENSE-three.txt`).
 
 ## CLI
 

@@ -8,6 +8,13 @@ GET  /moves?q=run&limit=12   motion library search (built-in and saved custom mo
 GET  /poses                  custom-motion building blocks: controls, poses, gestures, hand shapes, reach anchors
 POST /preview_move {"move": {...}}  -> stick-figure sheet + GIF + text report of one move (a few seconds, no Blender)
 POST /moves/save   {"name", "base", "layers", "desc", "tags"}  -> saves a custom move for any recipe to use
+GET  /moves/{name}           one move's definition (custom moves include base + layers)
+GET  /studio                 the director UI (one HTML page; reached through an n8n webhook proxy)
+POST /scene_data {"recipe"}  -> set meshes, actors' joints per frame, camera per frame, keys (for the UI)
+POST /pose_frames {"move"}   -> one move's joints per frame in her own frame (fast pose editing)
+GET  /shots | /shots/{name}  saved shots (a name + a recipe);  POST /shots/save {"name", "recipe"}
+GET  /notes/{shot}           frame-exact notes on a shot;  POST /notes/{shot} {"frame", "text", "actor"?}
+POST /notes/{shot}/resolve {"id", "resolved"}
 POST /plan    {"recipe": {...}}   -> checks report (~20 s, no render)
 POST /render  {"recipe": {...}}   -> {"job": id}  (queued, one render at a time)
 GET  /jobs/{id}              status, progress, report, file list
@@ -346,3 +353,179 @@ def save_move(body: dict):
                 "use": "put {\"move\": \"%s\"} in an actor's moves; add more \"layers\" there to adjust it per shot" % body.get("name")}
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+# ---------------------------------------------------------------- studio (director UI)
+
+SHOTS = os.path.join(DATA, "shots")
+NOTES = os.path.join(DATA, "notes")
+os.makedirs(SHOTS, exist_ok=True); os.makedirs(NOTES, exist_ok=True)
+_notes_lock = threading.Lock()
+
+
+def _shot_name(name):
+    if not library.NAME_OK.match(name or ""):
+        raise HTTPException(400, "shot name must be 3-41 characters: lowercase letters, digits and _ (start with a letter)")
+    return name
+
+
+STATIC = {"three.module.min.js": "text/javascript", "OrbitControls.js": "text/javascript", "LICENSE-three.txt": "text/plain"}
+
+
+@app.get("/studio")
+def studio(p: str = ""):
+    """The director UI. ?p=/static/<file> serves its scripts (so one proxied address carries everything)."""
+    from fastapi.responses import HTMLResponse, Response
+    here = os.path.dirname(__file__)
+    if p.startswith("/static/"):
+        name = p[len("/static/"):]
+        if name not in STATIC:
+            raise HTTPException(404, "not found")
+        return Response(open(os.path.join(here, "static", name), "rb").read(), media_type=STATIC[name],
+                        headers={"Cache-Control": "public, max-age=86400"})
+    return HTMLResponse(open(os.path.join(here, "studio.html")).read())
+
+
+@app.get("/static/{name}")
+def static_file(name: str):
+    """The studio's scripts, also at /static/<file> (what the n8n proxy asks for)."""
+    return studio("/static/" + name)
+
+
+@app.get("/moves/{name}")
+def move_def(name: str):
+    d = library.custom_moves().get(name)
+    if d:
+        return dict(d, custom=True)
+    m = library.MOVES.get(name)
+    if m is None:
+        raise HTTPException(404, "no such move")
+    return dict(name=name, desc=m["desc"], tags=m["tags"], travels=m["travel"], custom=False)
+
+
+@app.post("/scene_data")
+def scene_data(body: dict):
+    recipe = body.get("recipe", body)
+    with plan_slots:
+        d = tempfile.mkdtemp(prefix="plan_", dir=DATA)
+        try:
+            rep, err = _run(recipe, d, "data", timeout=240)
+            if err:
+                raise HTTPException(400, err)
+            return JSONResponse(json.load(open(os.path.join(d, "scene.json"))))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+@app.post("/pose_frames")
+def pose_frames(body: dict):
+    from .preview import Mover
+    from .scene import B
+    m = _move_entry(body)
+    fps = int(body.get("fps", 24))
+    try:
+        mv = Mover(m, float(body.get("height", 1.70)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    L = min(15.0, max(0.5, float(body.get("duration") or mv.length)))
+    frames = []
+    for f in range(int(L * fps) + 1):
+        b, h, hc, _ = mv.points(f / fps)
+        pts = [B(p) for p in b] + [B(p) for p in h.reshape(-1, 3)] + [B(hc)]
+        frames.append([round(c, 3) for p in pts for c in p])
+    return {"fps": fps, "frames": frames, "warnings": sorted(mv.rig.warn)}
+
+
+@app.get("/shots")
+def shots_list():
+    out = []
+    for fn in sorted(os.listdir(SHOTS)):
+        if fn.endswith(".json"):
+            try:
+                d = json.load(open(os.path.join(SHOTS, fn)))
+                out.append(dict(name=d["name"], desc=d.get("desc", ""), saved=d.get("saved"),
+                                open_notes=sum(1 for n in _notes(d["name"]) if not n.get("resolved"))))
+            except Exception:
+                pass
+    return out
+
+
+@app.get("/shots/{name}")
+def shot_get(name: str):
+    p = os.path.join(SHOTS, _shot_name(name) + ".json")
+    if not os.path.exists(p):
+        raise HTTPException(404, "no such shot")
+    d = json.load(open(p))
+    d["notes"] = _notes(name)
+    return d
+
+
+@app.post("/shots/save")
+def shot_save(body: dict):
+    name = _shot_name(body.get("name"))
+    recipe = body.get("recipe")
+    from .engine import normalize, RecipeError
+    try:
+        normalize(recipe)
+    except RecipeError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"bad recipe: {e}")
+    if len(json.dumps(recipe)) > 200000:
+        raise HTTPException(400, "recipe too large")
+    if not os.path.exists(os.path.join(SHOTS, name + ".json")) and len(os.listdir(SHOTS)) >= 1000:
+        raise HTTPException(400, "1000 shots saved already")
+    d = dict(name=name, desc=str(body.get("desc", ""))[:300], recipe=recipe, saved=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
+    json.dump(d, open(os.path.join(SHOTS, name + ".json"), "w"), indent=1)
+    return d
+
+
+def _notes(shot):
+    p = os.path.join(NOTES, shot + ".json")
+    if not os.path.exists(p):
+        return []
+    try:
+        return json.load(open(p))
+    except Exception:
+        return []
+
+
+@app.get("/notes/{shot}")
+def notes_get(shot: str):
+    return _notes(_shot_name(shot))
+
+
+@app.post("/notes/{shot}")
+def notes_add(shot: str, body: dict):
+    shot = _shot_name(shot)
+    text = str(body.get("text", "")).strip()[:1000]
+    if not text:
+        raise HTTPException(400, "a note needs text")
+    fps = int(body.get("fps", 24))
+    frame = int(body.get("frame", 0))
+    with _notes_lock:
+        ns = _notes(shot)
+        if len(ns) >= 500:
+            raise HTTPException(400, "500 notes on this shot already")
+        n = dict(id=uuid.uuid4().hex[:8], frame=frame, t=round(frame / fps, 3), actor=body.get("actor"),
+                 text=text, by=str(body.get("by", "director"))[:40], on=str(body.get("on", "scene"))[:20],
+                 created=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), resolved=False)
+        ns.append(n)
+        ns.sort(key=lambda x: x["frame"])
+        json.dump(ns, open(os.path.join(NOTES, shot + ".json"), "w"), indent=1)
+    return n
+
+
+@app.post("/notes/{shot}/resolve")
+def notes_resolve(shot: str, body: dict):
+    shot = _shot_name(shot)
+    with _notes_lock:
+        ns = _notes(shot)
+        for n in ns:
+            if n["id"] == body.get("id"):
+                n["resolved"] = bool(body.get("resolved", True))
+                if body.get("reply"):
+                    n["reply"] = str(body["reply"])[:1000]
+                json.dump(ns, open(os.path.join(NOTES, shot + ".json"), "w"), indent=1)
+                return n
+    raise HTTPException(404, "no such note")

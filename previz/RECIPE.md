@@ -94,6 +94,13 @@ Any move entry can carry `"layers"`: keyed pose controls on top of the motion ca
   is, in a second, no Blender). Then `save_move` {name, base, layers, desc, tags} makes it a named
   move that `search_moves` finds and any recipe can use; extra `layers` in a recipe still apply.
 
+## Saved shots and director notes
+
+A person can open a shot in Previz Studio, change it, and leave notes pinned to an exact frame (for example "f72 (3.00 s), maya: turns too early").
+- `load_shot` returns the recipe and its notes. Each note has `id`, `frame`, `t` (seconds), `actor`, `text`, `on` (scene or render) and `resolved`.
+- Fix what each open note asks in the recipe, `save_shot` with the same name, then `resolve_note` with a short `reply` saying what you changed.
+- `t` is seconds from the start of the shot. To find the move under a note, take the actor's last move whose `at` is at or before `t`; a pose key time inside that move is `t - at`.
+
 ## Checks returned by plan_shot / render_shot
 CAMERA_INSIDE, HIDDEN (subject behind an object while the camera looks at it), OUT_OF_FRAME,
 TOO_CLOSE (object within 0.6 m of the lens), OVERLAP (actors < 0.45 m apart), JUMP (bad move

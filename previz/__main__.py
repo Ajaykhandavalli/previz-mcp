@@ -8,7 +8,7 @@ def main():
     ap = argparse.ArgumentParser(prog="previz")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run"); r.add_argument("recipe"); r.add_argument("--out", required=True)
-    r.add_argument("--mode", default="plan", choices=["plan", "render"])
+    r.add_argument("--mode", default="plan", choices=["plan", "render", "data"])
     m = sub.add_parser("moves"); m.add_argument("query", nargs="*")
     a = ap.parse_args()
     if a.cmd == "moves":
