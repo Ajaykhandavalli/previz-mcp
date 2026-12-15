@@ -15,6 +15,7 @@
 })();
 </script>
 <style>
+.hint{background:#1d2a3d;border:1px solid #2c4366;border-radius:6px;padding:7px 9px;color:#cfe0ff}
 :root{--bg:#16171a;--panel:#1f2125;--panel2:#272a2f;--line:#34383f;--text:#e8e9eb;--muted:#9aa0a8;--accent:#5b9cff;--warn:#f0a43a;--bad:#ef5a5a;--good:#46c37b;--note:#ff6b8a}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -124,6 +125,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
       <button id="vShot">Shot camera</button>
       <button id="vFocus">Focus selected</button>
       <label class="muted"><input type="checkbox" id="chkCamPath" checked> camera path</label>
+      <label class="muted" title="Faint copies of the selected person at the key before and after the playhead"><input type="checkbox" id="chkOnion" checked> onion skin</label>
     </div>
     <div id="hud"></div>
     <div id="busy">Updating…</div>
@@ -281,6 +283,7 @@ function buildScene(d) {
   for (const o of d.static) { const m = meshFrom(o); applyX(m, o.x); setGroup.add(m); }
   for (const o of d.animated) { const m = meshFrom(o); m.userData.x = o.x; animGroup.add(m); }
   actors3 = d.actors.map((a, i) => makeActor(i));
+  onion = [makeOnion(0xffb35c), makeOnion(0x6fd3ff)];
   shotCam.fov = 2 * Math.atan(d.sensor_height / 2 / d.lens) * 180 / Math.PI;
   shotCam.aspect = d.size[0] / d.size[1]; shotCam.updateProjectionMatrix(); syncGizmo();
   if (camPath) { world.remove(camPath); camPath.geometry.dispose(); }
@@ -319,17 +322,153 @@ function showFrame(f) {
   $('clock').textContent = `frame ${S.frame} / ${nFrames() - 1} · ${t.toFixed(2)} s / ${(S.recipe.duration || 0).toFixed(2)} s`;
   const d = S.data; if (!d) return;
   for (const m of animGroup.children) applyX(m, m.userData.x[S.frame]);
+  S.shown = [];
   d.actors.forEach((a, i) => {
-    const pts = ghostPoints(i, S.frame) || a.frames[S.frame];
+    const held = S.hold && S.hold.actor === i && S.hold.frame === S.frame ? S.hold.pts : null;
+    const pts = held || ghostPoints(i, S.frame) || a.frames[S.frame];
+    S.shown[i] = pts;
     poseActor(actors3[i], pts, d.joints);
     actors3[i].ring.visible = i === S.sel.actor;
   });
+  placeHandles(); placeOnion();
   const c = d.camera[S.frame];
   shotCam.position.set(c[0], c[1], c[2]); shotCam.quaternion.set(c[4], c[5], c[6], c[3]); shotCam.updateMatrixWorld(); syncGizmo();
   const here = S.notes.filter(n => !n.resolved && Math.abs(n.frame - S.frame) <= 2);
   $('hud').innerHTML = here.map(n => `<div style="color:var(--note)">● f${n.frame}: ${esc(n.text)}</div>`).join('');
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+
+// ------------------------------------------------------------ drag hands and feet (Pose tab)
+// Drag a ball to put her wrist or ankle there at the playhead. A key is made (or updated) at that frame
+// with {"at": [forward, left, up]} from the floor under her pelvis; the engine fills the frames between keys.
+const HANDLES = [['r_wrist', 'arm_r', 0xff7a59], ['l_wrist', 'arm_l', 0x5b9cff], ['r_ankle', 'leg_r', 0xff7a59], ['l_ankle', 'leg_l', 0x5b9cff]];
+const CHAIN = {arm_r: ['r_shoulder', 'r_elbow', 'r_wrist'], arm_l: ['l_shoulder', 'l_elbow', 'l_wrist'],
+               leg_r: ['r_hip', 'r_knee', 'r_ankle'], leg_l: ['l_hip', 'l_knee', 'l_ankle']};
+const handleGroup = new THREE.Group(); world.add(handleGroup);
+const handles = HANDLES.map(([j, ctl, col]) => {
+  const m = new THREE.Mesh(unitSph, new THREE.MeshBasicMaterial({color: col, depthTest: false, transparent: true, opacity: .9}));
+  m.scale.setScalar(.05); m.renderOrder = 10; m.userData = {j, ctl}; handleGroup.add(m); return m;
+});
+const dragOn = () => !!(S.data && !S.playing && $('pane-pose').classList.contains('on') && S.recipe.actors[S.sel.actor]);
+function placeHandles() {
+  handleGroup.visible = dragOn() && !!S.shown && !!S.shown[S.sel.actor];
+  if (!handleGroup.visible || (drag && drag.target)) return;
+  const pts = S.shown[S.sel.actor], N = S.data.joints;
+  for (const h of handles) h.position.copy(V(pts, N.indexOf(h.userData.j)));
+}
+let onion = [];
+function makeOnion(col) {
+  const A = makeActor(0);
+  A.g.traverse(o => { if (o.material) o.material = o.isLineSegments ? new THREE.LineBasicMaterial({color: col, transparent: true, opacity: .35})
+    : new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: .18, depthWrite: false}); });
+  A.ring.visible = false; return A;
+}
+function keyFrames(ai) {   // frames of this person's move starts and pose keys
+  const a = S.recipe.actors[ai], out = new Set();
+  for (const m of a.moves || []) { out.add(Math.round((m.at || 0) * fps())); for (const k of m.layers || []) out.add(Math.round(((m.at || 0) + (+k.t || 0)) * fps())); }
+  return [...out].sort((x, y) => x - y);
+}
+function placeOnion() {
+  const on = $('chkOnion').checked && dragOn();
+  const ai = S.sel.actor, fr = on ? keyFrames(ai) : [], frames = S.data.actors[ai] && S.data.actors[ai].frames;
+  const prev = fr.filter(f => f < S.frame).pop(), next = fr.find(f => f > S.frame);
+  [prev, next].forEach((f, i) => {
+    const A = onion[i]; if (!A) return;
+    A.g.visible = on && f !== undefined && !!frames && f < frames.length;
+    if (A.g.visible) poseActor(A, frames[f], S.data.joints);
+  });
+}
+$('chkOnion').onchange = () => showFrame(S.frame);
+function ik2(S0, T, L1, L2, pole) {   // two-bone IK, same as the engine
+  const d = T.clone().sub(S0); let dist = d.length(); const dir = dist > 1e-6 ? d.normalize() : new THREE.Vector3(0, 0, -1);
+  dist = Math.min((L1 + L2) * .999, Math.max(Math.abs(L1 - L2) + 1e-3, dist));
+  const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const p = pole.clone().sub(S0); p.addScaledVector(dir, -p.dot(dir)); if (p.length() < 1e-6) p.set(1, 0, 0);
+  return [S0.clone().addScaledVector(dir, a).addScaledVector(p.normalize(), h), S0.clone().addScaledVector(dir, dist)];
+}
+function ikPreview(base, ctl, T) {
+  const N = S.data.joints, out = Float32Array.from(base), [a, b, c] = CHAIN[ctl].map(n => N.indexOf(n));
+  const S0 = V(base, a), E0 = V(base, b), W0 = V(base, c);
+  const [E, W] = ik2(S0, T, S0.distanceTo(E0), E0.distanceTo(W0), E0.clone().add(E0.clone().sub(S0.clone().add(W0).multiplyScalar(.5))));
+  const put = (k, v) => { out[3 * k] = v.x; out[3 * k + 1] = v.y; out[3 * k + 2] = v.z; };
+  put(b, E); put(c, W);
+  if (ctl.startsWith('arm')) {   // carry the hand with the wrist
+    const dv = W.clone().sub(W0), h0 = 18 + (ctl === 'arm_r' ? 0 : 21);
+    for (let k = h0; k < h0 + 21; k++) put(k, V(base, k).add(dv));
+  }
+  return out;
+}
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const activeCam = () => useShot ? shotCam : freeCam;
+function aim(e) {
+  const r = renderer.domElement.getBoundingClientRect(); let x = e.clientX - r.left, y = e.clientY - r.top, w = r.width, h = r.height;
+  if (useShot) { const ar = shotCam.aspect; let vw = h * ar, vh = h; if (vw > w) { vw = w; vh = w / ar; } x -= (w - vw) / 2; y -= (h - vh) / 2; w = vw; h = vh; }
+  ndc.set(x / w * 2 - 1, -(y / h) * 2 + 1); ray.setFromCamera(ndc, activeCam());
+}
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (!dragOn() || e.button !== 0) return;
+  aim(e); const hit = ray.intersectObjects(handles, false)[0]; if (!hit) return;
+  const p = new THREE.Vector3(); hit.object.getWorldPosition(p);
+  const n = new THREE.Vector3(); activeCam().getWorldDirection(n);
+  drag = {h: hit.object, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, p), base: Float32Array.from(S.shown[S.sel.actor]), target: null};
+  renderer.domElement.setPointerCapture(e.pointerId);
+  e.preventDefault(); e.stopImmediatePropagation();   // keep the orbit camera still
+}, {capture: true});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!drag) {
+    if (dragOn()) { aim(e); renderer.domElement.style.cursor = ray.intersectObjects(handles, false).length ? 'grab' : ''; }
+    return;
+  }
+  aim(e); const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(drag.plane, p)) return;
+  const L = world.worldToLocal(p);
+  L.z = Math.max(drag.h.userData.ctl.startsWith('leg') ? 0.04 : 0.1, L.z);   // not through the floor
+  drag.target = L; drag.h.position.copy(L); renderer.domElement.style.cursor = 'grabbing';
+  drag.live = ikPreview(drag.base, drag.h.userData.ctl, L);
+  poseActor(actors3[S.sel.actor], drag.live, S.data.joints);
+  status(`${drag.h.userData.ctl.replace('_r', ' right').replace('_l', ' left').replace('arm', 'hand').replace('leg', 'foot')} at frame ${S.frame} (${(S.frame / fps()).toFixed(2)} s)`);
+}, {capture: true});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null; e.stopImmediatePropagation(); renderer.domElement.style.cursor = '';
+  if (d.target) commitDrag(d.h.userData.ctl, d.target, d.base, d.live);
+}, {capture: true});
+function bodyAt(pts, T) {   // [forward, left, up] of point T from the floor under her pelvis, her directions
+  const N = S.data.joints, P = n => V(pts, N.indexOf(n));
+  const lh = P('l_hip'), rh = P('r_hip');
+  const left = lh.clone().sub(rh); left.z = 0; left.normalize();
+  const fwd = new THREE.Vector3().crossVectors(left, new THREE.Vector3(0, 0, 1));
+  const floor = lh.clone().add(rh).multiplyScalar(.5); floor.z = 0;
+  const dv = T.clone().sub(floor), r3 = x => Math.round(x * 1000) / 1000;
+  return [r3(dv.dot(fwd)), r3(dv.dot(left)), r3(T.z)];
+}
+function commitDrag(ctl, T, base, live) {
+  const ai = S.sel.actor, a = S.recipe.actors[ai], t = S.frame / fps();
+  let si = 0; (a.moves || []).forEach((m, j) => { if ((m.at || 0) <= t + 1e-6) si = j; });   // the move under the playhead
+  const seg = a.moves[si]; seg.layers = seg.layers || [];
+  const at0 = seg.at || 0, lt = +Math.max(0, t - at0).toFixed(3), tol = 0.5 / fps();
+  let k = seg.layers.find(x => Math.abs(+x.t - lt) < tol && !x.gesture);
+  if (!k) { k = {t: lt}; seg.layers.push(k); }
+  // First time this hand/foot is keyed in this move: pin where it is at the previous key (or the move's start),
+  // so the frames in between travel from that starting position to the new one.
+  if (!seg.layers.some(x => x !== k && x[ctl] && +x.t < lt)) {
+    const prevT = Math.max(0, ...seg.layers.filter(x => x !== k && +x.t < lt - tol && !x.gesture).map(x => +x.t));
+    const pf = Math.round((at0 + prevT) * fps()), frames = S.data.actors[ai].frames;
+    if (prevT < lt - tol && pf < frames.length) {
+      let pk = seg.layers.find(x => Math.abs(+x.t - prevT) < tol && !x.gesture);
+      if (!pk) { pk = {t: +prevT.toFixed(3)}; seg.layers.push(pk); }
+      if (!pk[ctl]) pk[ctl] = {at: bodyAt(frames[pf], V(frames[pf], S.data.joints.indexOf(CHAIN[ctl][2])))};
+    }
+  }
+  k[ctl] = {at: bodyAt(base, T)};
+  seg.layers.sort((x, y) => (+x.t || 0) - (+y.t || 0));
+  S.sel.seg = si; S.sel.key = seg.layers.indexOf(k);
+  S.hold = {actor: ai, frame: S.frame, pts: live};
+  renderPose(); drawMarkers(); changed(300);
+  status(`Key at frame ${S.frame} (${t.toFixed(2)} s). The frames in between update in a moment.`, 'good');
+}
+
+window.studio = {S, handles, world, activeCam, showFrame};   // for automated tests and the console
 
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -406,7 +545,7 @@ async function refresh() {
   try {
     const d = await apiPost('/scene_data', {recipe: S.recipe});
     if (seq !== refreshSeq) return;
-    S.data = d; S.report = d.report; S.ghost = null;
+    S.data = d; S.report = d.report; S.ghost = null; S.hold = null;
     buildScene(d); showIssues(d.report);
     $('promptText').textContent = d.report.video_prompt || '';
     status(d.report.ok ? 'Scene OK' : `${d.report.issues.length} check(s) to look at`, d.report.ok ? 'good' : '');
@@ -541,6 +680,7 @@ function renderPose() {
   let h = `<div class="row"><label>Person</label><select id="pActor">${opts(r.actors.map((x, i) => [i, x.name]), S.sel.actor)}</select></div>`;
   h += `<div class="row"><label>Move</label><select id="pSeg">${opts(a.moves.map((m, j) => [j, `${j + 1}. ${m.move} @ ${(m.at || 0)} s`]), S.sel.seg)}</select></div>`;
   h += `<p class="muted">Keys are poses at a moment of this move. Values ease from key to key. Playhead is ${lt >= 0 ? lt + ' s into this move' : 'before this move'}.</p>`;
+  h += `<p class="hint"><b>Drag the coloured balls</b> on her hands and feet in the 3D view to pose her at this frame (a key is made for you). Step to another frame with ← → (Shift jumps 1 s), drag again, and the frames in between fill in smoothly. Faint copies show the key before (orange) and after (blue).</p>`;
   h += `<div class="row"><button id="pAddKey" class="primary">+ Key at playhead</button>
         <select id="pPose"><option value="">+ pose…</option>${opts(Object.entries((S.poses || {}).poses || {}).map(([k, d]) => [k, k.replace(/_/g, ' ')]), '')}</select>
         <select id="pGest"><option value="">+ gesture…</option>${opts(Object.entries((S.poses || {}).gestures || {}).map(([k, d]) => [k, k.replace(/_/g, ' ')]), '')}</select></div>`;
@@ -561,7 +701,10 @@ function renderPose() {
         const on = g in k, v = k[g] || {};
         h += `<div class="grp${on ? '' : ' off'}"><div class="row"><label style="min-width:auto"><input type="checkbox" data-en="${g}" ${on ? 'checked' : ''}> <b>${label}</b></label></div>`;
         if (spec === 'hand') h += `<div class="row sub"><label>shape</label><select data-g="${g}" data-c="shape">${opts((S.poses || {}).hand_shapes || ['relaxed'], v.shape || 'relaxed')}</select></div>`;
-        else if (spec === 'arm') {
+        else if ('at' in v) {
+          h += `<div class="row sub muted">dragged position (m from the floor under her)</div>`;
+          [['forward', 0, [-1, 1]], ['left', 1, [-1, 1]], ['up', 2, [0, 2.4]]].forEach(([lab, i, r]) => h += ctlRow(g, 'at' + i, lab, v.at[i], r));
+        } else if (spec === 'arm') {
           const reach = 'to' in v || (!('side' in v || 'front' in v || 'elbow' in v) && ('forward' in v || 'up' in v || 'left' in v));
           h += `<div class="row sub"><label>mode</label><select data-g="${g}" data-c="mode">${opts([['ang', 'angles'], ['reach', 'reach to a body spot']], reach ? 'reach' : 'ang')}</select>`;
           if (reach) h += ` <select data-g="${g}" data-c="to">${opts([['', 'floor under her'], ...((S.poses || {}).reach_anchors || []).map(x => [x, x.replace(/_/g, ' ')])], v.to || '')}</select>`;
@@ -589,7 +732,8 @@ $('pane-pose').addEventListener('input', e => {
   const g = el.dataset.g, c = el.dataset.c, v = parseFloat(el.value);
   if (g === 'w') k.w = v;
   else {
-    k[g] = k[g] || {}; k[g][c] = v;
+    k[g] = k[g] || {};
+    if (c.startsWith('at') && Array.isArray(k[g].at)) k[g].at[+c.slice(2)] = v; else k[g][c] = v;
     const en = $('pane-pose').querySelector(`[data-en="${g}"]`);   // moving a slider switches its group on
     if (en && !en.checked) { en.checked = true; en.closest('.grp').classList.remove('off'); }
   }
@@ -728,6 +872,7 @@ function tab(name) {
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + name));
   if (name === 'notes') renderNotes();
   if (name === 'pose') renderPose();
+  if (S.data) showFrame(S.frame);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 function renderAll() { renderSceneForm(); renderPose(); renderNotes(); syncJson(); drawMarkers(); }

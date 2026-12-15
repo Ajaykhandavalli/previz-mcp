@@ -85,7 +85,10 @@ Any move entry can carry `"layers"`: keyed pose controls on top of the motion ca
 - Controls (all directions are hers): `torso` {bend, side, turn}, `head` {nod, tilt, turn},
   `hips` {down, forward, left} (feet stay planted: crouch, sit, lunge), `shoulders` {up},
   `arm_l`/`arm_r` by angles {side, front, elbow, twist} or by reach {"to": anchor, forward, up, left},
-  `leg_l`/`leg_r` {lift, forward, out}, `hand_l`/`hand_r` {shape}. `w` 0-1 blends the key's
+  `leg_l`/`leg_r` {lift, forward, out}, `hand_l`/`hand_r` {shape}. Arms and legs also take
+  `{"at": [forward, left, up]}`: put the wrist or ankle at that point, in metres from the floor under
+  her pelvis (Previz Studio writes these when a person drags a hand or foot). Hand and foot positions
+  follow a smooth curve through all their keys, and a foot moved along the floor lifts in a small step. `w` 0-1 blends the key's
   arm/leg/hand controls with the mocap; `w: 0` hands a limb back to the mocap.
 - `pose` fills in a named pose; `gesture` inserts a timed macro (wave_r, nod_yes, shake_no,
   look_around, clap, shrug).

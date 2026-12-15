@@ -45,6 +45,7 @@ curl http://127.0.0.1:8790/health
 
 - **Viewer**: free 3D view or the shot camera, with a timeline that shows frame and second, move starts, pose keys and notes.
 - **Scene tab**: set, length, frame, camera preset and lens, people (mark, height, moves with start time and facing, props).
+- **Drag to animate**: in the Pose tab, drag the balls on the hands and feet at any frame; a key is made there, the limb's starting position is pinned at the previous key, and the frames in between fill in on a smooth curve. Onion skin shows the keys before and after.
 - **Pose tab**: add keys at the playhead, poses and gestures, and slider controls for torso, head, hips, shoulders, arms, hands and legs. A live ghost shows the change at once; the full scene refreshes after a moment. Save the result as a reusable move or a single pose.
 - **Notes tab**: notes pinned to an exact frame and second. Notes are stored with the shot, and an LLM reads them with the shot (`GET /shots/{name}`), fixes the recipe and marks them done with a reply.
 - **Recipe tab**: the raw recipe JSON and the auto-written video prompt.

@@ -11,13 +11,18 @@ A key sets any of these controls (all optional). Missing controls stay as the mo
                           180 = straight up), "elbow": deg bend (0 = straight),
                           "twist": deg the forearm turns from bending forward (0) to bending up (90), e.g. a wave}
                  or reach {"to": anchor, "forward": m, "up": m, "left": m}  (anchor list below) or
-                    {"forward": m, "up": m, "left": m} measured from the floor under her pelvis
-  leg_l / leg_r  {"lift": m, "forward": m, "out": m}      move that foot (knee bends by itself)
+                    {"forward": m, "up": m, "left": m} measured from the floor under her pelvis, or
+                    {"at": [forward, left, up]}: the wrist at that point, from the floor under her pelvis
+                    (what dragging a hand in Previz Studio writes)
+  leg_l / leg_r  {"lift": m, "forward": m, "out": m}      move that foot (knee bends by itself), or
+                 {"at": [forward, left, up]}               put the ankle at that point, from the floor under her pelvis
   hand_l / hand_r {"shape": relaxed|open|fist|point|peace|thumbs_up|cup|claw}
   w        weight 0-1 of this key's arm/leg/hand controls against the motion capture (default 1)
   pose     a named pose from POSES (its controls fill in what the key does not set)
 
-Values ease smoothly from key to key and hold after the last key. Before a control's first key the
+Values ease smoothly from key to key and hold after the last key. Hand and foot positions follow a smooth
+curve through all their keys (no stop at each key; it slows only where it holds still or at the first and
+last key), and a foot that moves along the floor between two keys lifts in a small step. Before a control's first key the
 motion capture plays, and the control eases in over the 0.5 s before that key (a key at t=0 is there
 from the start). A key with w=0 hands a control back to the motion capture. Body-relative directions
 (forward, left, up) are hers, so they keep working whichever way she faces in the shot.
@@ -202,6 +207,11 @@ def expand(layers, gestures_at=None):
                 raise ValueError(f"unknown hand shape '{k[c].get('shape')}'. Shapes: {', '.join(SHAPES)}")
             if c.startswith("arm") and "to" in k[c] and k[c]["to"] not in ANCHORS:
                 raise ValueError(f"unknown reach anchor '{k[c]['to']}'. Anchors: {', '.join(ANCHORS)}")
+            if (c.startswith("arm") or c.startswith("leg")) and "at" in k[c]:
+                at = k[c]["at"]
+                if not (isinstance(at, (list, tuple)) and len(at) == 3 and all(isinstance(x, (int, float)) for x in at)
+                        and abs(at[0]) <= 1.5 and abs(at[1]) <= 1.5 and -0.2 <= at[2] <= 2.6):
+                    raise ValueError(f"{c}.at must be [forward, left, up] in metres from the floor under her pelvis")
         out.append(k)
     if len(out) > 400:
         raise ValueError("too many layer keys (400 max)")
@@ -238,6 +248,34 @@ class Rig:
             if a[0] <= t <= b[0]:
                 return a, b, _ease((t - a[0]) / max(1e-3, b[0] - a[0]))
         return ks[-1], ks[-1], 0.0
+
+    def _curve(self, c, t, point):
+        """Smooth curve through the positions of control c's keys (point(key) -> 3-vector) at time t.
+        Returns None outside the keyed span (the caller eases in/out of the motion capture there)."""
+        ks = self.ctrl[c]
+        for i in range(len(ks) - 1):
+            if ks[i][0] <= t <= ks[i + 1][0]:
+                break
+        else:
+            return None
+        t1, t2 = ks[i][0], ks[i + 1][0]
+        P1, P2 = point(ks[i][1]), point(ks[i + 1][1])
+        dt = max(1e-3, t2 - t1)
+
+        def tangent(j, Pj):
+            if j <= 0 or j >= len(ks) - 1:
+                return np.zeros(3)                      # first and last key: ease
+            Pa, Pb = point(ks[j - 1][1]), point(ks[j + 1][1])
+            if np.linalg.norm(Pj - Pa) < 1e-3 or np.linalg.norm(Pb - Pj) < 1e-3:
+                return np.zeros(3)                      # next to a hold: stop there, no overshoot
+            return (Pb - Pa) / max(1e-3, ks[j + 1][0] - ks[j - 1][0])
+        m1, m2 = tangent(i, P1) * dt, tangent(i + 1, P2) * dt
+        u = (t - t1) / dt
+        if not m1.any() and not m2.any():
+            u = _ease(u)
+            return P1 * (1 - u) + P2 * u
+        u2, u3 = u * u, u * u * u
+        return (2 * u3 - 3 * u2 + 1) * P1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * P2 + (u3 - u2) * m2
 
     def _scalar(self, c, t, group):
         a, b, u = self._span(c, t)
@@ -325,11 +363,27 @@ class Rig:
             L2 = float(np.linalg.norm(orig[I[side + "_ankle"]] - orig[I[side + "_knee"]]))
             At = A.copy()
             if c in self.ctrl:
-                v = self._scalar(c, t, "leg")
                 a_, b_, u = self._span(c, t)
                 w = a_[2] * (1 - u) + b_[2] * u
                 out = left if side == "l" else -left
-                At = A + w * (up_w * v.get("lift", 0) + fwd * v.get("forward", 0) + out * v.get("out", 0))
+                floor = np.array([pel[0], 0.0, pel[2]])
+
+                def foot(v, A=A, out=out, floor=floor):
+                    if "at" in v:
+                        f_, l_, u_ = (float(x) for x in v["at"])
+                        return floor + fwd * f_ + left * l_ + up_w * u_
+                    return A + (up_w * _clamp("leg", "lift", float(v.get("lift", 0)), self.warn)
+                                + fwd * _clamp("leg", "forward", float(v.get("forward", 0)), self.warn)
+                                + out * _clamp("leg", "out", float(v.get("out", 0)), self.warn))
+                Fa, Fb = foot(a_[1]), foot(b_[1])
+                Fc = self._curve(c, t, foot)
+                F = Fa * (1 - u) + Fb * u if Fc is None else Fc
+                if a_ is not b_ and a_[1] and Fc is not None:      # a foot sliding along the floor takes a step
+                    d = math.hypot(*(Fb - Fa)[[0, 2]])
+                    if d > 0.06 and Fa[1] < 0.2 and Fb[1] < 0.2:
+                        s_ = (t - a_[0]) / max(1e-3, b_[0] - a_[0])
+                        F = F + up_w * 4 * s_ * (1 - s_) * min(0.12, 0.35 * d)
+                At = F * w + A * (1 - w)
             if c in self.ctrl or "hips" in self.ctrl:
                 pole = H + fwd * 1.0 + (K - (H + A) / 2) * 0.5
                 E, Wp, ok = ik2(H, At, L1, L2, pole)
@@ -352,10 +406,12 @@ class Rig:
                 if anchors is None:
                     anchors = self._anchors(body, hands, head_c, hR, pel, up_t, left_t, fwd_t)
                 a_, b_, u = self._span(c, t)
-                Wa, Ea = self._arm_target(a_[1], side, S, L1, L2, up_t, left_t, fwd_t, out, anchors, pel, up_w, fwd, left)
-                Wb, Eb = self._arm_target(b_[1], side, S, L1, L2, up_t, left_t, fwd_t, out, anchors, pel, up_w, fwd, left)
+                tgt = lambda v: self._arm_target(v, side, S, L1, L2, up_t, left_t, fwd_t, out, anchors, pel, up_w, fwd, left)
+                Wa, Ea = tgt(a_[1])
+                Wb, Eb = tgt(b_[1])
                 w = a_[2] * (1 - u) + b_[2] * u
-                Wt = (Wa * (1 - u) + Wb * u) * w + W0 * (1 - w)
+                Wc = self._curve(c, t, lambda v: tgt(v)[0])
+                Wt = (Wa * (1 - u) + Wb * u if Wc is None else Wc) * w + W0 * (1 - w)
                 pole = (Ea * (1 - u) + Eb * u) * w + E0 * (1 - w)
                 E, W, ok = ik2(S, Wt, L1, L2, pole)
                 if not ok and w > 0.5:
@@ -397,6 +453,14 @@ class Rig:
 
     def _arm_target(self, v, side, S, L1, L2, up, left, fwd, out, anchors, pel, up_w, fwd_p, left_p):
         """Wrist target and elbow pole for one key's arm control."""
+        if "at" in v:
+            f_, l_, u_ = (float(x) for x in v["at"])
+            Wt = np.array([pel[0], 0.0, pel[2]]) + fwd_p * f_ + left_p * l_ + up_w * u_
+            # elbow: down and out, pushed back when the hand is in front of the body
+            pole_dir = -up * 1.0 + out * 0.45 - fwd * 0.2
+            if u_ > float(S[1]):
+                pole_dir = -up * 0.5 + out * 0.9 - fwd * 0.1
+            return Wt, S + _norm(pole_dir) * L1
         if "to" in v or ("forward" in v or "up" in v or "left" in v) and not ({"side", "front", "elbow"} & set(v)):
             off = fwd * float(v.get("forward", 0)) + up * float(v.get("up", 0)) + left * float(v.get("left", 0))
             if "to" in v:
