@@ -118,7 +118,7 @@ FINGERS = [(0.30, 0.088, (0.040, 0.024, 0.020), (14, 22, 14)),   # index
 PALM_W = 0.075
 
 
-def _hand_points(wrist, idx_end, thumb_end, side, curl=1.0):
+def _hand_points(wrist, idx_end, thumb_end, side, curl=1.0, curls=None):
     """21 DWPose hand points (metres) from the wrist and the real index/thumb directions."""
     a = idx_end - wrist
     a = a / (np.linalg.norm(a) + 1e-9)
@@ -126,25 +126,27 @@ def _hand_points(wrist, idx_end, thumb_end, side, curl=1.0):
     t = t - a * (t @ a)
     t = t / (np.linalg.norm(t) + 1e-9)
     n = np.cross(a, t) * (1 if side == "l" else -1)   # palm normal
+    cth = curl if curls is None else float(curls[0])
+    cf = [curl] * 4 if curls is None else [float(c) for c in curls[1:5]]
     pts = [wrist]
     # thumb: 4 points going out toward the thumb side and forward
     d = (0.55 * a + 0.75 * t); d /= np.linalg.norm(d)
     p = wrist + 0.020 * a + 0.018 * t
     pts.append(p)
     for L, c in ((0.040, 10), (0.032, 16), (0.026, 12)):
-        ang = math.radians(c * curl)
+        ang = math.radians(c * cth)
         d = d * math.cos(ang) + n * math.sin(ang) * 0.6 + a * math.sin(ang) * 0.4
         d /= np.linalg.norm(d)
         p = p + L * d
         pts.append(p)
-    for spread, palm, segs, curls in FINGERS:
+    for fi, (spread, palm, segs, fcurls) in enumerate(FINGERS):
         base = wrist + palm * a + spread * PALM_W * t
         pts.append(base)
         d = a + 0.08 * spread * t
         d /= np.linalg.norm(d)
         p = base
-        for L, c in zip(segs, curls):
-            ang = math.radians(c * curl)
+        for L, c in zip(segs, fcurls):
+            ang = math.radians(c * cf[fi])
             d = d * math.cos(ang) + n * math.sin(ang)
             d /= np.linalg.norm(d)
             p = p + L * d

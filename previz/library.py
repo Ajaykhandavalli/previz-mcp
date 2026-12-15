@@ -6,10 +6,14 @@ and plain-English tags so an LLM can find it with search_moves.
 import json
 import math
 import os
+import re
 
 MOCAP = os.environ.get("PREVIZ_MOCAP", "/opt/cmu-mocap/data")
 
 MOVES = {
+    # standing (base for custom moves: real idle sway, breathing, weight shifts)
+    "stand": dict(file="082/82_08.bvh", start=0.3, duration=8.0, travel=False, loop=True, fix={"head_lock": 0.85},
+                  tags="stand idle still wait neutral base custom pose", desc="Standing still, relaxed (8 s, loops). Base for custom poses"),
     # walking
     "confident_walk": dict(file="082/82_09.bvh", start=6.0, duration=4.2, travel=True,
                            tags="walk model catwalk confident stride street", desc="Confident fashion walk toward the facing direction"),
@@ -52,10 +56,69 @@ MOVES = {
 }
 
 SUBJECTS = sorted({m["file"].split("/")[0] for m in MOVES.values()})
+CUSTOM_DIR = os.path.join(os.environ.get("PREVIZ_DATA", "/data"), "moves")
+NAME_OK = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
+
+
+def custom_moves():
+    """Saved custom moves: {name: definition} from PREVIZ_DATA/moves/*.json."""
+    out = {}
+    if os.path.isdir(CUSTOM_DIR):
+        for fn in sorted(os.listdir(CUSTOM_DIR)):
+            if fn.endswith(".json"):
+                try:
+                    d = json.load(open(os.path.join(CUSTOM_DIR, fn)))
+                    out[d["name"]] = d
+                except Exception:
+                    pass
+    return out
+
+
+def get(name):
+    """Move metadata; a custom move inherits file/start/travel from its base and carries its layers."""
+    if name in MOVES:
+        return dict(MOVES[name])
+    d = custom_moves().get(name)
+    if d is None:
+        return None
+    base = dict(MOVES[d["base"]])
+    base.update(custom=True, base=d["base"], layers=d.get("layers", []), desc=d.get("desc", ""), tags=d.get("tags", ""))
+    for k in ("speed", "loop", "duration", "skip"):
+        if k in d:
+            base[k] = d[k]
+    if "skip" in d:
+        base["start"] = base["start"] + float(d["skip"])
+    return base
+
+
+def exists(name):
+    return get(name) is not None
 
 
 def path(name):
-    return os.path.join(MOCAP, MOVES[name]["file"])
+    return os.path.join(MOCAP, get(name)["file"])
+
+
+def save_custom(d):
+    """Validate and store a custom move definition. Returns the stored definition."""
+    from . import rig
+    name = str(d.get("name", ""))
+    if not NAME_OK.match(name):
+        raise ValueError("name must be 3-41 characters: lowercase letters, digits and _ (start with a letter)")
+    if name in MOVES:
+        raise ValueError(f"'{name}' is a built-in move; pick another name")
+    base = d.get("base", "stand")
+    if base not in MOVES:
+        raise ValueError(f"base must be a built-in move (e.g. stand). Unknown: {base}")
+    rig.expand(d.get("layers", []))       # raises on bad keys
+    keep = {k: d[k] for k in ("name", "base", "layers", "desc", "tags", "speed", "loop", "duration", "skip") if k in d}
+    keep["base"] = base
+    keep.setdefault("desc", "Custom move")
+    if name not in custom_moves() and len(custom_moves()) >= 500:
+        raise ValueError("500 custom moves saved already")
+    os.makedirs(CUSTOM_DIR, exist_ok=True)
+    json.dump(keep, open(os.path.join(CUSTOM_DIR, name + ".json"), "w"), indent=1)
+    return keep
 
 
 def _stats(name):
@@ -94,6 +157,18 @@ def catalog(cache=None):
     out = []
     for k, m in MOVES.items():
         out.append(dict(name=k, desc=m["desc"], tags=m["tags"], travels=m["travel"], **data.get(k, {})))
+    from . import rig
+    for k, d in custom_moves().items():
+        try:
+            last = max([float(x["t"]) for x in rig.expand(d.get("layers", []))] or [0])
+        except Exception:
+            last = 0
+        b = MOVES[d["base"]]
+        row = dict(name=k, desc=d.get("desc", ""), tags=(d.get("tags", "") + " custom").strip(),
+                   travels=b["travel"], custom=True, base=d["base"], length_s=round(last + 0.5, 2))
+        if d.get("loop", b.get("loop")):
+            row["holds"] = "keeps going (the base loops), so it fits any length"
+        out.append(row)
     return out
 
 

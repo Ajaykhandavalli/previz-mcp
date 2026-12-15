@@ -39,6 +39,7 @@ view makes image models draw a faceless mannequin.
 - `turn`: seconds to turn into the new facing before the move starts (default 0.6).
 - optional: `skip` (seconds into the move), `duration`, `mirror` (true), `travel` (0-1 scale of
   how far the move travels; in-place moves default 0.25).
+- Custom poses and gestures: see "Custom motion" below.
 - A move shorter than the gap holds its last pose. Keep actors at least 0.6 m apart.
 
 ## fx
@@ -64,11 +65,37 @@ Keyframed (best for designed shots):
   so for a reveal the subject must start more than ~15 degrees off the opening aim.
 Or a preset around one actor: `{"preset": "push_in" | "orbit" | "push_orbit" | "static" | "track_back" | "pan_reveal_orbit" | "kata_drift", "target": "maya", "lens": 42}`.
 
+## Custom motion (when no mocap move fits)
+Any move entry can carry `"layers"`: keyed pose controls on top of the motion capture. Start from
+`stand` (relaxed standing, loops forever) for still poses and gestures, or layer on a walk.
+`list_poses` returns every control, pose, gesture, hand shape and reach anchor with its limits.
+```json
+{"move": "stand", "face": "camera", "layers": [
+  {"t": 0.6, "gesture": "wave_r"},
+  {"t": 3.4, "pose": "hands_on_hips", "head": {"tilt": 8}},
+  {"t": 5.0, "arm_r": {"to": "chin"}, "hand_r": {"shape": "fist"}, "head": {"nod": 10}},
+  {"t": 6.5, "arm_r": {"side": 8}, "w": 0}]}
+```
+- `t` is seconds from the start of that move. Values ease from key to key and hold after the last
+  key; before a control's first key the mocap plays and the control eases in over 0.5 s.
+- Controls (all directions are hers): `torso` {bend, side, turn}, `head` {nod, tilt, turn},
+  `hips` {down, forward, left} (feet stay planted: crouch, sit, lunge), `shoulders` {up},
+  `arm_l`/`arm_r` by angles {side, front, elbow, twist} or by reach {"to": anchor, forward, up, left},
+  `leg_l`/`leg_r` {lift, forward, out}, `hand_l`/`hand_r` {shape}. `w` 0-1 blends the key's
+  arm/leg/hand controls with the mocap; `w: 0` hands a limb back to the mocap.
+- `pose` fills in a named pose; `gesture` inserts a timed macro (wave_r, nod_yes, shake_no,
+  look_around, clap, shrug).
+- Also per move: `speed` (0.25-4) and `loop` (ping-pong the mocap instead of holding the last frame).
+- Check it first with `preview_move` (stick figure sheet + GIF + a text report of where each hand
+  is, in a second, no Blender). Then `save_move` {name, base, layers, desc, tags} makes it a named
+  move that `search_moves` finds and any recipe can use; extra `layers` in a recipe still apply.
+
 ## Checks returned by plan_shot / render_shot
 CAMERA_INSIDE, HIDDEN (subject behind an object while the camera looks at it), OUT_OF_FRAME,
 TOO_CLOSE (object within 0.6 m of the lens), OVERLAP (actors < 0.45 m apart), JUMP (bad move
 join), FX_FILLS_FRAME, NO_REVEAL (a pan target was already in frame). `ok` is false when any of
-the first six appear. Fix and plan again before rendering.
+the first six appear. Fix and plan again before rendering. POSE_LIMIT (a custom-motion value was
+clamped or a reach was too far) is a warning only.
 
 ## Using the output with H3 Lite (WaveSpeed)
 depth.mp4 = reference video. room.png = layout for the start photo (Seedream edit with character

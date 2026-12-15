@@ -1,0 +1,8 @@
+{"duration": 7, "set": "studio",
+ "actors": [{"name": "maya", "mark": [0, 0], "moves": [
+   {"move": "stand", "face": "camera", "layers": [
+     {"t": 0.6, "gesture": "wave_r"},
+     {"t": 3.4, "pose": "hands_on_hips", "head": {"tilt": 8}},
+     {"t": 5.0, "pose": "hands_on_hips", "head": {"tilt": -4, "nod": 6}},
+     {"t": 5.6, "gesture": "nod_yes"}]}]}],
+ "camera": {"preset": "push_in", "target": "maya", "lens": 35}}

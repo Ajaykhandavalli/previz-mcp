@@ -18,7 +18,7 @@ from PIL import Image, ImageChops
 from .bvh import Clip, NAMES, FACE, _rot
 from .draw import draw_pose, draw_hands
 from .scene import B, _clear, _depth_material, build_set, build_body, pose_body, _box, _cyl, make_camera, CAMERA_MOVES
-from . import library
+from . import library, rig
 from .sets import SETS
 
 HIP_R, HIP_L = NAMES.index("r_hip"), NAMES.index("l_hip")
@@ -106,8 +106,14 @@ def normalize(r):
         mv = []
         for j, m in enumerate(moves):
             m = {"move": m} if isinstance(m, str) else dict(m)
-            if m.get("move") not in library.MOVES:
+            if not library.exists(m.get("move")):
                 raise RecipeError(f"unknown move '{m.get('move')}'. Use search_moves to find one.")
+            try:
+                rig.expand(list(library.get(m["move"]).get("layers", [])) + list(m.get("layers", [])))
+            except ValueError as e:
+                raise RecipeError(f"{a['name']}: move {j + 1} ({m['move']}) layers: {e}")
+            if "speed" in m and not 0.25 <= float(m["speed"]) <= 4:
+                raise RecipeError(f"{a['name']}: move {j + 1} speed must be 0.25 to 4")
             m.setdefault("at", 0.0 if j == 0 else None)
             if m["at"] is None:
                 raise RecipeError(f"{a['name']}: move {j + 1} needs 'at' (seconds into the shot)")
@@ -158,10 +164,11 @@ class Actor:
     def __init__(self, spec, resolve_face, fade=0.3):
         self.name, self.spec, self.fade = spec["name"], spec, fade
         self.segs = []
+        self.rigs = []
         anchor = np.array([spec["mark"][0], 0.0, -spec["mark"][1]])    # maya coords
         prev_yaw = 0.0
         for j, m in enumerate(spec["moves"]):
-            meta = library.MOVES[m["move"]]
+            meta = library.get(m["move"])
             travel = m.get("travel", 1.0 if meta["travel"] else 0.25)
             dur = m.get("duration") or meta.get("duration")
             if meta.get("duration") and m.get("skip"):
@@ -174,7 +181,12 @@ class Actor:
                 d = _hip(clip.points(min(clip.duration - 0.01, 2.5))[0]) - _hip(clip.points(0.0)[0])
                 if math.hypot(d[0], d[2]) > 0.3:
                     Rs = _rot("Y", -math.degrees(math.atan2(d[0], d[2])))
-            seg = dict(at=m["at"], turn=float(m["turn"]), c=clip, Rs=Rs, anchor=None, yaw=None)
+            keys = rig.expand(list(meta.get("layers", [])) + list(m.get("layers", [])))
+            rg = rig.Rig(keys, fix=meta.get("fix"))
+            seg = dict(at=m["at"], turn=float(m["turn"]), c=clip, Rs=Rs, anchor=None, yaw=None,
+                       speed=float(m.get("speed", meta.get("speed", 1.0))), loop=bool(m.get("loop", meta.get("loop", False))),
+                       rig=rg if rg.active() else None)
+            self.rigs.append((m["move"], rg))
             if j > 0:
                 anchor = self._seg_world(self.segs[-1], m["at"], yaw_override=self.segs[-1]["yaw"])[4]
             seg["anchor"] = np.array([anchor[0], 0.0, anchor[2]])
@@ -201,8 +213,14 @@ class Actor:
 
     def _seg_world(self, s, t, yaw_override=None):
         c = s["c"]
-        tl = min(max(0.0, t - s["at"]), c.duration - 0.01)
-        body, hands, head_c, hR = c.points(tl)
+        lt = max(0.0, t - s["at"])
+        tl, d = lt * s["speed"], c.duration - 0.01
+        if s["loop"] and tl > d:
+            k, r = divmod(tl, d)
+            tl = r if int(k) % 2 == 0 else d - r            # ping-pong, so there is no jump
+        body, hands, head_c, hR = c.points(min(tl, d))
+        if s["rig"] is not None:
+            body, hands, head_c, hR = s["rig"].apply(lt, body, hands, head_c, hR)
         Rs = s["Rs"]
         body, hands, head_c, hR = body @ Rs.T, hands.reshape(-1, 3) @ Rs.T, head_c @ Rs.T, Rs @ hR
         hl = _hip(body); hl = np.array([hl[0], 0.0, hl[2]])
@@ -617,7 +635,11 @@ class Shot:
             spans.append((s0, prev))
             when = ", ".join(f"{a:.1f}-{b:.1f} s" if b - a > 0.05 else f"{a:.1f} s" for a, b in spans)
             out.append(dict(code=code, message=msgs[code].format(w=w), when=when))
-        order = ["CAMERA_INSIDE", "HIDDEN", "OUT_OF_FRAME", "TOO_CLOSE", "OVERLAP", "JUMP", "FX_FILLS_FRAME", "NO_REVEAL"]
+        for a in self.actors:          # custom-motion limits (the rig warns while the frames are evaluated)
+            for move, rg in a.rigs:
+                for w in sorted(rg.warn):
+                    out.append(dict(code="POSE_LIMIT", message=f"{a.name} ({move}): {w}", when="-"))
+        order = ["CAMERA_INSIDE", "HIDDEN", "OUT_OF_FRAME", "TOO_CLOSE", "OVERLAP", "JUMP", "FX_FILLS_FRAME", "NO_REVEAL", "POSE_LIMIT"]
         out.sort(key=lambda x: order.index(x["code"]))
         summary = []
         for a in actor_names:

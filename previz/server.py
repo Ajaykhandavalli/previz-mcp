@@ -4,7 +4,10 @@ authenticated MCP front door (n8n). Only private-network callers are accepted.
 GET  /health                 ok + queue length
 GET  /guide                  recipe guide (markdown)
 GET  /sets                   ready-made sets and their marks
-GET  /moves?q=run&limit=12   motion library search
+GET  /moves?q=run&limit=12   motion library search (built-in and saved custom moves)
+GET  /poses                  custom-motion building blocks: controls, poses, gestures, hand shapes, reach anchors
+POST /preview_move {"move": {...}}  -> stick-figure sheet + GIF + text report of one move (a few seconds, no Blender)
+POST /moves/save   {"name", "base", "layers", "desc", "tags"}  -> saves a custom move for any recipe to use
 POST /plan    {"recipe": {...}}   -> checks report (~20 s, no render)
 POST /render  {"recipe": {...}}   -> {"job": id}  (queued, one render at a time)
 GET  /jobs/{id}              status, progress, report, file list
@@ -25,7 +28,7 @@ import uuid
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
-from . import library
+from . import library, rig
 from .sets import SETS
 
 DATA = os.environ.get("PREVIZ_DATA", "/data")
@@ -39,7 +42,8 @@ os.makedirs(JOBS, exist_ok=True)
 app = FastAPI(title="previz", version="0.1.0")
 q = queue.Queue()
 plan_slots = threading.Semaphore(2)
-FILES = {"preview.mp4", "depth.mp4", "pose.mp4", "combo.mp4", "sheet.jpg", "room.png", "room_pose.png", "report.json", "recipe.json"}
+FILES = {"preview.mp4", "depth.mp4", "pose.mp4", "combo.mp4", "sheet.jpg", "room.png", "room_pose.png", "report.json", "recipe.json",
+         "move_sheet.png", "move.gif", "move.json"}
 
 
 @app.middleware("http")
@@ -223,3 +227,60 @@ def files(job: str, name: str):
     if not os.path.exists(p):
         raise HTTPException(404, "not found")
     return FileResponse(p)
+
+
+@app.get("/poses")
+def poses():
+    return {
+        "how": rig.__doc__,
+        "poses": {k: v["desc"] for k, v in rig.POSES.items()},
+        "gestures": {k: v["desc"] for k, v in rig.GESTURES.items()},
+        "hand_shapes": list(rig.SHAPES),
+        "reach_anchors": rig.ANCHORS,
+        "limits": {f"{g}.{k}": list(v) for (g, k), v in rig.LIMITS.items()},
+    }
+
+
+def _move_entry(body):
+    m = body.get("move", body)
+    m = {"move": m} if isinstance(m, str) else dict(m)
+    m.setdefault("move", "stand")
+    if not library.exists(m["move"]):
+        raise HTTPException(400, f"unknown move '{m['move']}'. Use search_moves, or base a custom move on 'stand'.")
+    if "duration" in m and not 0.5 <= float(m["duration"]) <= 15:
+        raise HTTPException(400, "duration must be 0.5 to 15 seconds")
+    if "speed" in m and not 0.25 <= float(m["speed"]) <= 4:
+        raise HTTPException(400, "speed must be 0.25 to 4")
+    return m
+
+
+@app.post("/preview_move")
+def preview_move(body: dict):
+    from .preview import preview
+    m = _move_entry(body)
+    job = uuid.uuid4().hex
+    d = os.path.join(JOBS, job)
+    os.makedirs(d)
+    try:
+        with plan_slots:
+            rep = preview(m, d, samples=min(12, max(4, int(body.get("samples", 8)))))
+    except ValueError as e:
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(400, str(e))
+    if len(rep["at_keys"]) > 14:
+        rep["at_keys"] = rep["at_keys"][:: -(-len(rep["at_keys"]) // 14)]
+    json.dump(dict(rep, entry=m), open(os.path.join(d, "move.json"), "w"), indent=1)
+    _write(job, status="done", kind="preview", finished=time.time())
+    rep = dict(rep, job=job)
+    if PUBLIC_BASE:
+        rep["links"] = {f: f"{PUBLIC_BASE}/{job}/{f}" for f in rep["files"]}
+    return rep
+
+
+@app.post("/moves/save")
+def save_move(body: dict):
+    try:
+        return {"saved": library.save_custom(body),
+                "use": "put {\"move\": \"%s\"} in an actor's moves; add more \"layers\" there to adjust it per shot" % body.get("name")}
+    except ValueError as e:
+        raise HTTPException(400, str(e))

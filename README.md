@@ -22,7 +22,10 @@ curl http://127.0.0.1:8790/health
 | --- | --- | --- |
 | GET | `/guide` | The recipe guide (markdown) |
 | GET | `/sets` | Sets, their marks and objects |
-| GET | `/moves?q=run&limit=10` | Search the motion library |
+| GET | `/moves?q=run&limit=10` | Search the motion library (built-in and saved custom moves) |
+| GET | `/poses` | Custom-motion building blocks: controls, poses, gestures, hand shapes, anchors |
+| POST | `/preview_move` | Stick-figure sheet, GIF and text report of one move with layers (about 1 s) |
+| POST | `/moves/save` | Save a custom move (base move + layers) under a name |
 | POST | `/plan` | Check a recipe in about 3 s (no video). Returns issues to fix |
 | POST | `/render` | Queue a render. Returns a job id |
 | GET | `/jobs/{id}` | Job status, files and links |
