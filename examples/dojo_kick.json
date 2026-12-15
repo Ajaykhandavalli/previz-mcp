@@ -1,0 +1,3 @@
+{"duration": 6, "set": "dojo", "far": 12,
+ "actors": [{"name": "maya", "mark": [0, 0], "moves": [{"move": "karate_roundhouse", "face": "camera"}]}],
+ "camera": {"preset": "kata_drift", "target": "maya", "lens": 35}}

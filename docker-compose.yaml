@@ -1,0 +1,17 @@
+# Deployed on the VPS (Hostinger Docker Manager). The service is only reachable from the host /
+# docker bridge (n8n), never from the internet: n8n is the authenticated MCP front door.
+services:
+  previz:
+    build: https://github.com/Ajaykhandavalli/previz-mcp.git#main
+    image: previz-mcp:latest
+    container_name: previz
+    restart: unless-stopped
+    ports:
+      - "172.17.0.1:8790:8790"
+      - "127.0.0.1:8790:8790"
+    volumes:
+      - previz-data:/data
+    cpus: "2.0"
+    mem_limit: 3g
+volumes:
+  previz-data: {}

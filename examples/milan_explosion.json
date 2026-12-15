@@ -1,0 +1,21 @@
+{
+  "duration": 8, "fps": 24, "size": "720x1280", "far": 20,
+  "set": {"name": "milan",
+          "remove": ["table_1", "tleg_1", "chair_a1", "chair_b1", "umb_pole_1", "umb_1",
+                     "table_2", "tleg_2", "chair_a2", "chair_b2", "umb_pole_2", "umb_2", "lamp_1", "lamp_head_1"]},
+  "fx": [{"type": "explosion", "name": "blast", "at": [3.4, 6.5], "t": 0.5}],
+  "actors": [
+    {"name": "maya", "height": 1.70, "mark": [0, 0],
+     "moves": [{"move": "scared_look", "face": 115},
+               {"move": "walk_to_run", "at": 5.5, "face": 0}]},
+    {"name": "friend", "height": 1.82, "mark": [0.95, 0.45],
+     "moves": [{"move": "startled_step", "face": 105},
+               {"move": "run", "at": 5.65, "face": 0}]}
+  ],
+  "camera": {"lens": 32,
+             "keys": [{"t": 0, "pos": [2.2, -5.0, 1.55], "look": "blast"},
+                      {"t": 2.0, "look": "blast"},
+                      {"t": 2.9, "pos": [2.45, -5.0, 1.5], "look": "group"},
+                      {"t": 5.5, "pos": [2.45, -3.8, 1.5], "look": "group"}],
+             "follow": {"target": "group", "from": 5.5, "distance": 5.2}}
+}
