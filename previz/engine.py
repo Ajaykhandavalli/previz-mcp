@@ -18,7 +18,7 @@ from PIL import Image, ImageChops
 from .bvh import Clip, NAMES, FACE, _rot
 from .draw import draw_pose, draw_hands
 from .scene import B, _clear, _depth_material, build_set, build_body, pose_body, _box, _cyl, make_camera, CAMERA_MOVES
-from . import library, rig
+from . import assets, library, rig
 from .sets import SETS
 
 HIP_R, HIP_L = NAMES.index("r_hip"), NAMES.index("l_hip")
@@ -75,7 +75,12 @@ def normalize(r):
     s = r.get("set", "empty")
     s = {"name": s} if isinstance(s, str) else dict(s)
     if s.get("name", "empty") not in SETS:
-        raise RecipeError(f"unknown set '{s.get('name')}'. Sets: {', '.join(SETS)}")
+        saved = assets.get("sets", s.get("name"))      # a saved set: its base plus its own removes and adds
+        if saved is None:
+            raise RecipeError(f"unknown set '{s.get('name')}'. Sets: {', '.join(SETS)} (or a saved set from the library)")
+        d = saved["data"]
+        s = dict(s, name=d["base"], saved=saved["name"], remove=list(d.get("remove", [])) + list(s.get("remove", [])),
+                 add=list(d.get("add", [])) + list(s.get("add", [])))
     s.setdefault("name", "empty")
     s["remove"] = list(s.get("remove", []))
     s["add"] = list(s.get("add", []))
@@ -105,6 +110,16 @@ def normalize(r):
     names = set()
     for i, a in enumerate(r.get("actors", [])):
         a = dict(a)
+        if a.get("character"):                          # a saved character fills what the actor leaves out
+            ch = assets.get("characters", a["character"])
+            if ch is None:
+                raise RecipeError(f"unknown character '{a['character']}' (save it in the library first)")
+            d = ch["data"]
+            a.setdefault("name", ch["name"])
+            a.setdefault("height", d.get("height", 1.70))
+            a.setdefault("look", d.get("look", ""))
+            if "props" not in a:
+                a["props"] = [dict(p) if isinstance(p, dict) else p for p in d.get("props", [])]
         a.setdefault("name", f"actor{i + 1}")
         if a["name"] in names or a["name"] in ("group", "camera") or a["name"] in [e["name"] for e in fx]:
             raise RecipeError(f"actor name '{a['name']}' is taken or reserved")
@@ -139,7 +154,15 @@ def normalize(r):
         for k, pr in enumerate(a.get("props", [])):
             pr = {"type": pr} if isinstance(pr, str) else dict(pr)
             if pr.get("type") not in PROPS:
-                raise RecipeError(f"{a['name']}: prop {k + 1} type must be one of {', '.join(PROPS)}")
+                sp = assets.get("props", pr.get("type"))   # a saved prop: built-in shape + its own size and look
+                if sp is None:
+                    raise RecipeError(f"{a['name']}: prop {k + 1} type must be one of {', '.join(PROPS)} or a saved prop")
+                d = sp["data"]
+                pr["saved"] = sp["name"]; pr["type"] = d["base"]
+                pr.setdefault("look", d.get("look", ""))
+                pr.setdefault("hand", d.get("hand", "r"))
+                if d.get("size"):
+                    pr.setdefault("size", d["size"])
             pr["hand"] = str(pr.get("hand", "r"))[:1]
             if pr["hand"] not in ("r", "l"):
                 raise RecipeError(f"{a['name']}: prop hand must be 'r' or 'l'")
@@ -873,9 +896,9 @@ def describe(shot):
                 if ev:
                     what += "; then " + "; then ".join(x for _, x in sorted(ev))
             acts.append(f"{_fmt(m['at'])}-{_fmt(end)} s: {what}")
-        props = [f"{PROPS[p['type']]['desc'].split(' held')[0].split(' gripped')[0].split(' hanging')[0]} in the {'right' if p['hand'] == 'r' else 'left'} hand"
+        props = [f"{p.get('look') or PROPS[p['type']]['desc'].split(' held')[0].split(' gripped')[0].split(' hanging')[0]} in the {'right' if p['hand'] == 'r' else 'left'} hand"
                  for p in spec.get("props", [])]
-        who = spec["name"].capitalize()
+        who = spec["name"].capitalize() + (f" ({spec['look'].strip().rstrip('.')})" if spec.get("look", "").strip() else "")
         lines.append(f"{who}: " + "; ".join(acts) + (". Holding: " + ", ".join(props) if props else "") + ".")
     if r["fx"]:
         lines.append("Effects: " + "; ".join(f"a movie-style {e['type']} (special effect, nobody hurt) at {_fmt(e['t'])} s" for e in r["fx"]) + ".")

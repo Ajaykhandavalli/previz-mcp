@@ -97,6 +97,25 @@ Any move entry can carry `"layers"`: keyed pose controls on top of the motion ca
   is, in a second, no Blender). Then `save_move` {name, base, layers, desc, tags} makes it a named
   move that `search_moves` finds and any recipe can use; extra `layers` in a recipe still apply.
 
+## Library: saved sets, characters, props and projects
+
+Save a piece once, then use it by name in any recipe (`library_list` shows what exists, `library_save` adds one):
+- **Set**: `"set": "milan_quiet"` uses a saved set (a built-in base set with its own removed pieces and added
+  boxes/cylinders). `{"name": "milan_quiet", "remove": [...], "add": [...]}` adds more on top.
+- **Character**: an actor `{"character": "maya", "mark": [0, 0], "moves": [...]}` takes the saved height,
+  look (written into the video prompt, e.g. "Maya (young woman, long wavy dark-brown hair)") and props.
+  Fields you give the actor win (name, height, props).
+- **Prop**: a prop entry `{"type": "red_cup", "hand": "r"}` uses a saved prop (a built-in shape with its own
+  size and look, e.g. "red paper coffee cup in the right hand").
+- **Project**: groups shots and library items. `save_shot` with `"project"` files the shot under it;
+  `library_list` with a project shows that project's items plus shared ones.
+
+library_save body: `{"kind": "sets"|"characters"|"props"|"projects", "name", "desc", "project"?, "data"}` where data is
+- sets `{"base": "milan", "remove": ["table_*", "lamp_*"], "add": [{"type": "box", "at": [x, y, z], "size": [w, d, h], "rot": deg}]}`
+- characters `{"height": 1.7, "look": "how they look", "props": [{"type": "phone", "hand": "r"}]}`
+- props `{"base": "phone|book|cup|bottle|bag|box", "size": [w, l, t] (box only), "look": "...", "hand": "r"|"l"}`
+- projects `{"notes": "..."}`
+
 ## Saved shots and director notes
 
 A person can open a shot in Previz Studio, change it, and leave notes pinned to an exact frame (for example "f72 (3.00 s), maya: turns too early").

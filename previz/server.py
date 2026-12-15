@@ -12,7 +12,10 @@ GET  /moves/{name}           one move's definition (custom moves include base + 
 GET  /studio                 the director UI (one HTML page; reached through an n8n webhook proxy)
 POST /scene_data {"recipe"}  -> set meshes, actors' joints per frame, camera per frame, keys (for the UI)
 POST /pose_frames {"move"}   -> one move's joints per frame in her own frame (fast pose editing)
-GET  /shots | /shots/{name}  saved shots (a name + a recipe);  POST /shots/save {"name", "recipe"}
+GET  /shots[?project=] | /shots/{name}  saved shots;  POST /shots/save {"name", "recipe", "desc"?, "project"?}
+GET  /library[?project=]     saved projects, sets, characters, props (+ shots);  GET /library/{kind}/{name}
+POST /library/{kind}/save {"name", "desc"?, "project"?, "data"}   kind: sets | characters | props | projects
+POST /library/{kind}/{name}/archive   move an item out of the library (kept, not deleted)
 GET  /notes/{shot}           frame-exact notes on a shot;  POST /notes/{shot} {"frame", "text", "actor"?}
 POST /notes/{shot}/resolve {"id", "resolved"}
 POST /plan    {"recipe": {...}}   -> checks report (~20 s, no render)
@@ -35,7 +38,7 @@ import uuid
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
-from . import library, rig
+from . import assets, library, rig
 from .sets import SETS
 
 DATA = os.environ.get("PREVIZ_DATA", "/data")
@@ -437,13 +440,15 @@ def pose_frames(body: dict):
 
 
 @app.get("/shots")
-def shots_list():
+def shots_list(project: str = ""):
     out = []
     for fn in sorted(os.listdir(SHOTS)):
         if fn.endswith(".json"):
             try:
                 d = json.load(open(os.path.join(SHOTS, fn)))
-                out.append(dict(name=d["name"], desc=d.get("desc", ""), saved=d.get("saved"),
+                if project and d.get("project") != project:
+                    continue
+                out.append(dict(name=d["name"], desc=d.get("desc", ""), saved=d.get("saved"), project=d.get("project"),
                                 open_notes=sum(1 for n in _notes(d["name"]) if not n.get("resolved"))))
             except Exception:
                 pass
@@ -475,9 +480,59 @@ def shot_save(body: dict):
         raise HTTPException(400, "recipe too large")
     if not os.path.exists(os.path.join(SHOTS, name + ".json")) and len(os.listdir(SHOTS)) >= 1000:
         raise HTTPException(400, "1000 shots saved already")
-    d = dict(name=name, desc=str(body.get("desc", ""))[:300], recipe=recipe, saved=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
+    p = os.path.join(SHOTS, name + ".json")
+    old = json.load(open(p)) if os.path.exists(p) else {}
+    project = body.get("project", old.get("project")) or None
+    if project and assets.get("projects", project) is None:
+        raise HTTPException(400, f"no project named '{project}'")
+    d = dict(name=name, desc=str(body.get("desc", old.get("desc", "")))[:300], project=project, recipe=recipe,
+             saved=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
     json.dump(d, open(os.path.join(SHOTS, name + ".json"), "w"), indent=1)
     return d
+
+
+# ---------------------------------------------------------------- library: projects, sets, characters, props
+
+@app.get("/library")
+def library_all(project: str = ""):
+    """Everything saved, by kind. With ?project=, that project's items plus shared ones (no project)."""
+    out = {k: [dict(name=i["name"], desc=i.get("desc", ""), project=i.get("project"), saved=i.get("saved"), data=i.get("data"))
+               for i in assets.list_items(k, project or None)] for k in assets.KINDS if k != "projects"}
+    shots = shots_list(project)
+    out["projects"] = [dict(name=i["name"], desc=i.get("desc", ""), saved=i.get("saved"), data=i.get("data"),
+                            shots=sum(1 for x in shots_list(i["name"])))
+                       for i in assets.list_items("projects")]
+    out["shots"] = shots
+    return out
+
+
+@app.get("/library/{kind}/{name}")
+def library_get(kind: str, name: str):
+    try:
+        it = assets.get(kind, name)
+    except assets.AssetError as e:
+        raise HTTPException(400, str(e))
+    if it is None:
+        raise HTTPException(404, f"no {kind[:-1]} named '{name}'")
+    return it
+
+
+@app.post("/library/{kind}/save")
+def library_save(kind: str, body: dict):
+    """Save a set, character, prop or project: {"name", "desc"?, "project"?, "data": {...}} (see previz/assets.py)."""
+    try:
+        return assets.save(kind, body.get("name"), body.get("data", {}), body.get("desc", ""), body.get("project"))
+    except assets.AssetError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/library/{kind}/{name}/archive")
+def library_archive(kind: str, name: str):
+    """Move a saved item out of the library (kept in assets/_archive, not deleted)."""
+    try:
+        return assets.archive(kind, name)
+    except assets.AssetError as e:
+        raise HTTPException(400, str(e))
 
 
 def _notes(shot):

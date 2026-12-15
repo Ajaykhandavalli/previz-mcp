@@ -37,6 +37,10 @@ curl http://127.0.0.1:8790/health
 | GET | `/shots`, `/shots/{name}` | Saved shots (name + recipe; the single shot includes its notes) |
 | POST | `/shots/save` | Save a shot: `{"name", "recipe", "desc"?}` |
 | GET/POST | `/notes/{shot}` | Frame-exact notes: `{"frame", "fps"?, "text", "actor"?, "by"?, "on"?}` |
+| GET | `/library?project=` | Saved projects, sets, characters, props (and shots), filtered to a project plus shared items |
+| GET | `/library/{kind}/{name}` | One saved item |
+| POST | `/library/{kind}/save` | Save a set, character, prop or project: `{"name", "desc"?, "project"?, "data"}` |
+| POST | `/library/{kind}/{name}/archive` | Move an item out of the library (kept under `assets/_archive`) |
 | POST | `/notes/{shot}/resolve` | Mark a note done: `{"id", "resolved"?, "reply"?}` |
 
 ## Previz Studio (director UI)
@@ -47,6 +51,7 @@ curl http://127.0.0.1:8790/health
 - **Scene tab**: set, length, frame, camera preset and lens, people (mark, height, moves with start time and facing, props).
 - **Drag to animate**: in the Pose tab, drag the balls on the hands and feet at any frame; a key is made there, the limb's starting position is pinned at the previous key, and the frames in between fill in on a smooth curve. Onion skin shows the keys before and after.
 - **Pose tab**: add keys at the playhead, poses and gestures, and slider controls for torso, head, hips, shoulders, arms, hands and legs. A live ghost shows the change at once; the full scene refreshes after a moment. Save the result as a reusable move or a single pose.
+- **Library tab and project picker**: save the selected person as a character, make props, build a set (untick pieces, add boxes and cylinders) and save it, then reuse any of them in other shots. A project groups shots and items.
 - **Notes tab**: notes pinned to an exact frame and second. Notes are stored with the shot, and an LLM reads them with the shot (`GET /shots/{name}`), fixes the recipe and marks them done with a reply.
 - **Recipe tab**: the raw recipe JSON and the auto-written video prompt.
 - **Render guide video**: renders and plays the result with frame stepping, and lets you add a note at the frame on screen.
