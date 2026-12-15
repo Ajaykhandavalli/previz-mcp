@@ -67,7 +67,18 @@ chown -R previz:previz "$PREFIX"
 # Listen on all addresses only when a docker bridge exists (n8n in Docker reaches the host at
 # 172.17.0.1). The app itself refuses any caller that is not a private/loopback address.
 HOST=127.0.0.1
-ip -4 addr show docker0 >/dev/null 2>&1 && HOST=0.0.0.0
+if ip -o link show 2>/dev/null | grep -qE ': (docker0|br-[0-9a-f]+)[:@]'; then HOST=0.0.0.0; fi
+# A firewall (ufw) blocks containers from reaching the host by default: let only the private
+# docker networks reach port 8790. The internet stays blocked.
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow from 172.16.0.0/12 to any port 8790 proto tcp comment previz >/dev/null
+  ufw allow from 10.0.0.0/8 to any port 8790 proto tcp comment previz >/dev/null
+  echo "firewall: opened port 8790 to private docker networks only"
+elif command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | head -1 | grep -q DROP; then
+  iptables -C INPUT -p tcp -s 172.16.0.0/12 --dport 8790 -j ACCEPT 2>/dev/null \
+    || iptables -I INPUT -p tcp -s 172.16.0.0/12 --dport 8790 -j ACCEPT
+  echo "firewall (iptables): opened port 8790 to private docker networks only"
+fi
 
 cat > /etc/previz.env <<EOF
 PREVIZ_DATA=$PREFIX/data
@@ -110,6 +121,15 @@ systemctl restart previz
 for i in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:8790/health >/dev/null 2>&1; then
     echo; echo "previz is running on $HOST:8790 (version $(git -C "$PREFIX/app" rev-parse --short HEAD))."
+    echo "--- details for Claude ---"
+    ss -ltn 'sport = :8790' 2>/dev/null | tail -n +2 || true
+    if command -v docker >/dev/null 2>&1; then
+      docker ps --format '{{.Names}} {{.Networks}}' 2>/dev/null | grep -i n8n || true
+      for n in $(docker ps --format '{{.Networks}}' 2>/dev/null | grep -o '[^,]*' | sort -u); do
+        echo "network $n gateway $(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' "$n" 2>/dev/null)"
+      done
+    fi
+    echo "--------------------------"
     echo "Done. You can close this window."
     exit 0
   fi
