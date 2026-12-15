@@ -33,7 +33,9 @@ from .sets import SETS
 
 DATA = os.environ.get("PREVIZ_DATA", "/data")
 JOBS = os.path.join(DATA, "jobs")
-KEEP_DAYS = float(os.environ.get("PREVIZ_KEEP_DAYS", "7"))
+KEEP_DAYS = float(os.environ.get("PREVIZ_KEEP_DAYS", "7"))              # whole job folders (reports, json)
+VIDEO_HOURS = float(os.environ.get("PREVIZ_KEEP_VIDEO_HOURS", "48"))     # videos, GIFs and images
+CLEAN_EVERY_S = 3600
 ALLOW_PUBLIC = os.environ.get("PREVIZ_ALLOW_PUBLIC") == "1"
 VERSION = os.environ.get("PREVIZ_VERSION", "dev")
 PUBLIC_BASE = os.environ.get("PREVIZ_PUBLIC_BASE", "").rstrip("/")   # where /files is exposed to people (e.g. an n8n webhook)
@@ -104,15 +106,68 @@ def _run(recipe, out, mode, on_progress=None, timeout=900):
     return report, err
 
 
+HEAVY = (".mp4", ".gif", ".png", ".jpg", ".webm")
+
+
 def _cleanup():
-    now = time.time()
+    """Hourly: delete job videos/images after VIDEO_HOURS, whole jobs after KEEP_DAYS, stray plan folders after 1 h."""
+    now, freed, jobs_gone = time.time(), 0, 0
     for j in os.listdir(JOBS):
         d = os.path.join(JOBS, j)
+        if j == BUSY.get("job"):
+            continue
         try:
-            if now - os.path.getmtime(d) > KEEP_DAYS * 86400:
-                shutil.rmtree(d, ignore_errors=True)
+            st = _status(j) or {}
+            if st.get("status") in ("queued", "rendering"):
+                continue
+            age = now - float(st.get("finished") or os.path.getmtime(d))
+            if age > KEEP_DAYS * 86400:
+                freed += _size(d); shutil.rmtree(d, ignore_errors=True); jobs_gone += 1
+                continue
+            if age > VIDEO_HOURS * 3600:
+                for root, dirs, files in os.walk(d):
+                    for f in files:
+                        if f.endswith(HEAVY):
+                            p = os.path.join(root, f)
+                            freed += os.path.getsize(p); os.remove(p)
+                for sub in ("depth_frames", "pose_frames", "combo_frames"):
+                    shutil.rmtree(os.path.join(d, sub), ignore_errors=True)
+                if not st.get("files_expired"):
+                    _write(j, files_expired=True)
         except Exception:
             pass
+    for f in os.listdir(DATA):
+        p = os.path.join(DATA, f)
+        try:
+            if f.startswith("plan_") and now - os.path.getmtime(p) > 3600:
+                freed += _size(p); shutil.rmtree(p, ignore_errors=True)
+        except Exception:
+            pass
+    CLEAN.update(last=now, freed_mb=round(freed / 1e6, 1), jobs_removed=jobs_gone)
+    return CLEAN
+
+
+def _size(d):
+    tot = 0
+    for root, _, files in os.walk(d):
+        for f in files:
+            try:
+                tot += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return tot
+
+
+CLEAN = {"last": None}
+
+
+def janitor():
+    while True:
+        try:
+            _cleanup()
+        except Exception:
+            pass
+        time.sleep(CLEAN_EVERY_S)
 
 
 BUSY = {"job": None}
@@ -144,16 +199,21 @@ def worker():
         finally:
             BUSY["job"] = None
             q.task_done()
-            _cleanup()
 
 
 _mark_orphans()
 threading.Thread(target=worker, daemon=True).start()
+threading.Thread(target=janitor, daemon=True).start()
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "queued": q.qsize(), "busy": BUSY["job"] is not None or q.qsize() > 0, "version": VERSION}
+    du = shutil.disk_usage(DATA)
+    return {"ok": True, "queued": q.qsize(), "busy": BUSY["job"] is not None or q.qsize() > 0, "version": VERSION,
+            "disk_free_gb": round(du.free / 1e9, 1),
+            "cleanup": {"videos_kept_hours": VIDEO_HOURS, "jobs_kept_days": KEEP_DAYS, "runs": "hourly",
+                        "last_run_utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(CLEAN["last"])) if CLEAN.get("last") else None,
+                        "last_freed_mb": CLEAN.get("freed_mb"), "last_jobs_removed": CLEAN.get("jobs_removed")}}
 
 
 @app.get("/guide", response_class=PlainTextResponse)
@@ -214,6 +274,8 @@ def job_status(job: str):
         st["files"] = [f for f in sorted(FILES) if os.path.exists(os.path.join(JOBS, job, f))]
         if PUBLIC_BASE:
             st["links"] = {f: f"{PUBLIC_BASE}/{job}/{f}" for f in st["files"]}
+        if st.get("files_expired"):
+            st["hint"] = f"videos and images are deleted {VIDEO_HOURS:g} h after a render to save disk; render the recipe again to get them back"
     elif st.get("status") in ("queued", "rendering"):
         st["hint"] = "rendering takes about 1-2 minutes per 8 s shot; check again in 30-60 s"
     return st
