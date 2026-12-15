@@ -30,14 +30,15 @@ id previz >/dev/null 2>&1 || useradd --system --home-dir "$PREFIX" --shell /usr/
 mkdir -p "$PREFIX"/{bin,data}
 
 say "3/7 Code from $REPO ($BRANCH)"
+G() { git -c safe.directory="$PREFIX/app" -C "$PREFIX/app" "$@"; }   # app folder is owned by previz
 if [ -d "$PREFIX/app/.git" ]; then
-  git -C "$PREFIX/app" fetch -q --depth 1 origin "$BRANCH"
-  git -C "$PREFIX/app" reset -q --hard FETCH_HEAD
+  G fetch -q --depth 1 origin "$BRANCH"
+  G reset -q --hard FETCH_HEAD
 else
   rm -rf "$PREFIX/app"
   git clone -q --depth 1 -b "$BRANCH" "$REPO" "$PREFIX/app"
 fi
-echo "version $(git -C "$PREFIX/app" rev-parse --short HEAD)"
+echo "version $(G rev-parse --short HEAD)"
 
 say "4/7 Motion capture library (CMU, about 240 MB, first run only)"
 if [ ! -d "$PREFIX/cmu-mocap/data/079" ]; then
@@ -68,17 +69,29 @@ chown -R previz:previz "$PREFIX"
 # 172.17.0.1). The app itself refuses any caller that is not a private/loopback address.
 HOST=127.0.0.1
 if ip -o link show 2>/dev/null | grep -qE ': (docker0|br-[0-9a-f]+)[:@]'; then HOST=0.0.0.0; fi
-# A firewall (ufw) blocks containers from reaching the host by default: let only the private
-# docker networks reach port 8790. The internet stays blocked.
-if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow from 172.16.0.0/12 to any port 8790 proto tcp comment previz >/dev/null
-  ufw allow from 10.0.0.0/8 to any port 8790 proto tcp comment previz >/dev/null
-  echo "firewall: opened port 8790 to private docker networks only"
-elif command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | head -1 | grep -q DROP; then
-  iptables -C INPUT -p tcp -s 172.16.0.0/12 --dport 8790 -j ACCEPT 2>/dev/null \
-    || iptables -I INPUT -p tcp -s 172.16.0.0/12 --dport 8790 -j ACCEPT
-  echo "firewall (iptables): opened port 8790 to private docker networks only"
+# A firewall (ufw) blocks containers from reaching the host by default. Open port 8790 only to
+# the docker network n8n uses (auto-detected), or to PREVIZ_ALLOW_FROM if set. Internet stays blocked.
+ALLOW_FROM="${PREVIZ_ALLOW_FROM:-}"
+if [ -z "$ALLOW_FROM" ] && command -v docker >/dev/null 2>&1; then
+  N8N_C=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -iE 'n8n' | grep -viE 'db|postgres|redis|worker' | head -1 || true)
+  if [ -n "$N8N_C" ]; then
+    NETS=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$N8N_C" | tr ' ' '\n' | grep -v internal | grep . || true)
+    # prefer a network named after n8n, so other containers can't reach the service
+    for n in $(echo "$NETS" | grep -i n8n) $(echo "$NETS" | grep -vi n8n); do
+      ALLOW_FROM=$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$n"); GW=$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' "$n"); break
+    done
+  fi
 fi
+ALLOW_FROM="${ALLOW_FROM:-172.17.0.0/16}"
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow from "$ALLOW_FROM" to any port 8790 proto tcp comment previz >/dev/null
+  echo "firewall: port 8790 open to $ALLOW_FROM only"
+elif command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | head -1 | grep -q DROP; then
+  iptables -C INPUT -p tcp -s "$ALLOW_FROM" --dport 8790 -j ACCEPT 2>/dev/null \
+    || iptables -I INPUT -p tcp -s "$ALLOW_FROM" --dport 8790 -j ACCEPT
+  echo "firewall (iptables): port 8790 open to $ALLOW_FROM only"
+fi
+[ -n "${GW:-}" ] && echo "n8n should call: http://$GW:8790"
 
 cat > /etc/previz.env <<EOF
 PREVIZ_DATA=$PREFIX/data
@@ -120,7 +133,7 @@ systemctl restart previz
 
 for i in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:8790/health >/dev/null 2>&1; then
-    echo; echo "previz is running on $HOST:8790 (version $(git -C "$PREFIX/app" rev-parse --short HEAD))."
+    echo; echo "previz is running on $HOST:8790 (version $(G rev-parse --short HEAD))."
     echo "--- details for Claude ---"
     ss -ltn 'sport = :8790' 2>/dev/null | tail -n +2 || true
     if command -v docker >/dev/null 2>&1; then
