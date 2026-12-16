@@ -2,9 +2,9 @@
 walks to the window") and an LLM rewrites the shot recipe.
 
 The service never holds an API key. The n8n proxy does the model call:
-  1. POST /director/prompt  {instruction, recipe, actor?, t?, history?, problems?, project?}
-     -> an OpenRouter chat request body (model, messages, response_format ...)
-  2. n8n sends that body to OpenRouter with its own credential
+  1. POST /director/prompt  {instruction, recipe, actor?, t?, history?, problems?, project?, provider?}
+     -> {"provider": "wavespeed" | "openrouter", "request": OpenAI-style chat body}
+  2. n8n sends the request to that service (WaveSpeed LLM or OpenRouter) with its own stored credential
   3. POST /director/parse   {completion, request}  -> {say, recipe, problems}
 The Studio applies the recipe, runs the scene check, and sends problems back for one auto-fix.
 """
@@ -16,7 +16,12 @@ import re
 from . import assets, library, rig
 from .sets import SETS
 
-MODEL = os.environ.get("PREVIZ_DIRECTOR_MODEL", "x-ai/grok-4.7")
+PROVIDERS = {   # the n8n proxy calls the service with its own stored key
+    "wavespeed": {"model": os.environ.get("PREVIZ_DIRECTOR_WAVESPEED_MODEL", "minimax/minimax-m4"),
+                  "label": "MiniMax M4 (WaveSpeed)"},
+    "openrouter": {"model": os.environ.get("PREVIZ_DIRECTOR_MODEL", "x-ai/grok-4.7"), "label": "Grok 4.7 (OpenRouter)"},
+}
+PROVIDER = os.environ.get("PREVIZ_DIRECTOR_PROVIDER", "wavespeed")
 EFFORT = os.environ.get("PREVIZ_DIRECTOR_EFFORT", "low")   # thinking effort: low is ~10x cheaper and faster
 MAX_INSTRUCTION = 4000
 MAX_HISTORY = 6
@@ -95,7 +100,7 @@ def _guide():
 
 
 def build_request(body):
-    """OpenRouter chat request for one director instruction."""
+    """Chat request for one director instruction: {"provider", "request"}."""
     instr = str(body.get("instruction", "")).strip()
     if not instr:
         raise ValueError("instruction is empty")
@@ -126,12 +131,18 @@ def build_request(body):
         ctx["problems"] = [str(p)[:400] for p in body["problems"]][:12]
     msgs.append({"role": "user", "content": json.dumps(ctx) + "\n\nDirector: " + instr})
     effort = body.get("effort") if body.get("effort") in ("low", "medium", "high") else EFFORT
-    return {"model": body.get("model") or MODEL, "messages": msgs, "temperature": 0.3,
-            "reasoning": {"effort": effort}, "response_format": {"type": "json_object"}}
+    provider = body.get("provider") if body.get("provider") in PROVIDERS else PROVIDER
+    req = {"model": PROVIDERS[provider]["model"], "messages": msgs, "temperature": 0.3,
+           "response_format": {"type": "json_object"}}
+    if provider == "openrouter":
+        req["reasoning"] = {"effort": effort}
+    else:
+        req["reasoning_effort"] = effort
+    return {"provider": provider, "request": req}
 
 
 def _json_from(text):
-    text = (text or "").strip()
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
     m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.S)
     if m:
         text = m.group(1)

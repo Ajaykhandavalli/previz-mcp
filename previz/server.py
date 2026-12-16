@@ -20,7 +20,7 @@ GET  /notes/{shot}           frame-exact notes on a shot;  POST /notes/{shot} {"
 POST /notes/{shot}/resolve {"id", "resolved"}
 POST /plan    {"recipe": {...}}   -> checks report (~20 s, no render)
 POST /render  {"recipe": {...}}   -> {"job": id}  (queued, one render at a time)
-POST /director/prompt {instruction, recipe, actor?, t?, history?, problems?, project?} -> OpenRouter request
+POST /director/prompt {instruction, recipe, actor?, t?, history?, problems?, project?, provider?} -> {provider, request}
 POST /director/parse {completion}  -> {say, recipe, problems}  (the n8n proxy does the model call between)
 GET  /jobs/{id}              status, progress, report, file list
 GET  /files/{id}/{name}      a result file
@@ -431,6 +431,12 @@ def director_prompt(body: dict):
         raise HTTPException(400, str(e))
 
 
+@app.get("/director/models")
+def director_models():
+    from . import director
+    return {"default": director.PROVIDER, "models": [dict(provider=k, **v) for k, v in director.PROVIDERS.items()]}
+
+
 @app.post("/director/parse")
 def director_parse(body: dict):
     from . import director
@@ -453,7 +459,7 @@ def director_ask(body: dict):
         req = director.build_request(body)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    r = urllib.request.Request(url, json.dumps(req).encode(), {"Content-Type": "application/json"})
+    r = urllib.request.Request(url, json.dumps(req["request"]).encode(), {"Content-Type": "application/json"})
     comp = json.load(urllib.request.urlopen(r, timeout=180))
     try:
         return director.parse({"completion": comp})

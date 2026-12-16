@@ -120,7 +120,8 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
     </div>
     <div class="pane on" id="pane-scene"></div>
     <div class="pane" id="pane-director">
-      <p class="muted">Tell Grok what should happen, by second. It rebuilds the shot and checks it. You can undo any change.</p>
+      <p class="muted">Tell the AI what should happen, by second. It rebuilds the shot and checks it. You can undo any change.</p>
+      <div class="row"><label>AI</label><select id="dModel"><option value="wavespeed">MiniMax M4 (WaveSpeed)</option><option value="openrouter">Grok 4.7 (OpenRouter)</option></select></div>
       <div id="dLog"></div>
       <textarea id="dInput" rows="5" placeholder="e.g. From 1 s to 3 s Maya waves at the camera. At 3 s she walks to the window and arrives by 7 s. Camera pushes in slowly."></textarea>
       <div class="row"><button id="dSend" class="primary">Direct</button><button id="dUndo" disabled>Undo last change</button><span class="muted">Ctrl+Enter sends</span></div>
@@ -1064,7 +1065,7 @@ function tab(name) {
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 function renderAll() { renderSceneForm(); renderPose(); renderNotes(); syncJson(); drawMarkers(); }
 
-// ------------------------------------------------------------ director (Grok through the n8n proxy)
+// ------------------------------------------------------------ director (MiniMax on WaveSpeed or Grok on OpenRouter, called by the n8n proxy)
 S.dir = {history: [], undo: [], busy: false};
 const IDEAS = ['From 1 s to 4 s she waves at the camera, then crosses her arms.',
   'She walks toward the camera for 4 s, stops, and checks her phone.',
@@ -1080,10 +1081,11 @@ async function direct(instruction) {
   if (S.dir.busy || !instruction.trim()) return;
   S.dir.busy = true; $('dSend').disabled = true; $('dSend').textContent = 'Directing…';
   dSay('u', esc(instruction));
-  const wait = dSay('a meta', 'Grok is working on the shot…');
-  const t0 = Date.now(), tick = setInterval(() => { if (!wait.textContent.startsWith('Fixing')) wait.textContent = `Grok is working on the shot… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+  const who = $('dModel').selectedOptions[0].textContent.split(' (')[0];
+  const wait = dSay('a meta', `${who} is working on the shot…`);
+  const t0 = Date.now(), tick = setInterval(() => { if (!wait.textContent.startsWith('Fixing')) wait.textContent = `${who} is working on the shot… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   const actor = (S.recipe.actors || [])[S.sel.actor];
-  const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined,
+  const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined, provider: $('dModel').value,
                 history: S.dir.history.slice(-6)};
   try {
     let d = await apiPost('/director/ask', {...base, instruction, recipe: S.recipe});
@@ -1095,7 +1097,7 @@ async function direct(instruction) {
       probs = d.recipe ? [...(d.problems || []), ...(d.problems && d.problems.length ? [] : await checkScene(d.recipe))] : [];
     }
     wait.remove();
-    const meta = `<div class="meta">${esc(d.model || 'grok')} · ${Math.round((Date.now() - t0) / 1000)} s${d.usage && d.usage.cost ? ' · $' + (+d.usage.cost).toFixed(3) : ''}</div>`;
+    const meta = `<div class="meta">${esc(d.model || who)} · ${Math.round((Date.now() - t0) / 1000)} s${d.usage && d.usage.cost ? ' · $' + (+d.usage.cost).toFixed(3) : ''}</div>`;
     S.dir.history.push({role: 'user', content: instruction});
     if (!d.recipe) { dSay('a', esc(d.say) + meta); S.dir.history.push({role: 'assistant', content: d.say}); return; }
     if (probs.length) {
@@ -1114,6 +1116,8 @@ async function direct(instruction) {
   } finally { clearInterval(tick); S.dir.busy = false; $('dSend').disabled = false; $('dSend').textContent = 'Direct'; }
 }
 $('dSend').onclick = () => direct($('dInput').value);
+try { const m = localStorage.getItem('previz.dmodel'); if (m) $('dModel').value = m; } catch {}
+$('dModel').onchange = () => { try { localStorage.setItem('previz.dmodel', $('dModel').value); } catch {} };
 $('dInput').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); direct($('dInput').value); } };
 $('dUndo').onclick = () => {
   const r = S.dir.undo.pop(); if (!r) return;

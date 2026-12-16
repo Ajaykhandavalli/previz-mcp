@@ -53,7 +53,7 @@ curl http://127.0.0.1:8790/health
 - **Viewer**: free 3D view or the shot camera, with a timeline that shows frame and second, move starts, pose keys and notes.
 - **Scene tab**: set, length, frame, camera preset and lens, people (mark, height, moves with start time and facing, props).
 - **Drag to animate**: in the Pose tab, drag the balls on the hands and feet at any frame; a key is made there, the limb's starting position is pinned at the previous key, and the frames in between fill in on a smooth curve. Onion skin shows the keys before and after.
-- **Director tab**: type what should happen by second ("from 1 s to 4 s she waves, then walks to the window"). Grok (through OpenRouter, called by the n8n proxy so the key stays in n8n) rewrites the recipe; the Studio runs the scene check, sends any problems back for one automatic fix, applies the change and keeps an undo list.
+- **Director tab**: type what should happen by second ("from 1 s to 4 s she waves, then walks to the window"). MiniMax M4 on WaveSpeed (default) or Grok on OpenRouter, called by the n8n proxy so the keys stay in n8n, rewrites the recipe; the Studio runs the scene check, sends any problems back for one automatic fix, applies the change and keeps an undo list.
 - **Pose tab**: add keys at the playhead, poses and gestures, and slider controls for torso, head, hips, shoulders, arms, hands and legs. A live ghost shows the change at once; the full scene refreshes after a moment. Save the result as a reusable move or a single pose.
 - **Library tab and project picker**: save the selected person as a character, make props, build a set (untick pieces, add boxes and cylinders) and save it, then reuse any of them in other shots. A project groups shots and items.
 - **Notes tab**: notes pinned to an exact frame and second. Notes are stored with the shot, and an LLM reads them with the shot (`GET /shots/{name}`), fixes the recipe and marks them done with a reply.
@@ -77,7 +77,9 @@ python -m previz moves karate
 | `PREVIZ_DATA` | `/data` | Jobs folder |
 | `PREVIZ_MOCAP` | `/opt/cmu-mocap/data` | CMU BVH files |
 | `PREVIZ_PUBLIC_BASE` | (none) | Base URL used to build download links |
-| `PREVIZ_DIRECTOR_MODEL` | `x-ai/grok-4.7` | OpenRouter model the director prompt asks for |
+| `PREVIZ_DIRECTOR_PROVIDER` | `wavespeed` | Default director AI: `wavespeed` (MiniMax M4 on WaveSpeed LLM) or `openrouter` (Grok) |
+| `PREVIZ_DIRECTOR_WAVESPEED_MODEL` | `minimax/minimax-m4` | WaveSpeed LLM model id |
+| `PREVIZ_DIRECTOR_MODEL` | `x-ai/grok-4.7` | OpenRouter model id |
 | `PREVIZ_DIRECTOR_TEST_URL` | (none) | Local tests: an OpenAI-style chat URL that `/director/ask` calls directly |
 | `PREVIZ_KEEP_DAYS` | `7` | Delete jobs older than this |
 | `PREVIZ_ALLOW_PUBLIC` | `0` | Set to 1 to accept non-private callers (not advised) |
