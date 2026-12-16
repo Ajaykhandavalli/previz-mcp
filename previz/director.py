@@ -17,6 +17,7 @@ from . import assets, library, rig
 from .sets import SETS
 
 MODEL = os.environ.get("PREVIZ_DIRECTOR_MODEL", "x-ai/grok-4.7")
+EFFORT = os.environ.get("PREVIZ_DIRECTOR_EFFORT", "low")   # thinking effort: low is ~10x cheaper and faster
 MAX_INSTRUCTION = 4000
 MAX_HISTORY = 6
 
@@ -124,8 +125,9 @@ def build_request(body):
     if body.get("problems"):
         ctx["problems"] = [str(p)[:400] for p in body["problems"]][:12]
     msgs.append({"role": "user", "content": json.dumps(ctx) + "\n\nDirector: " + instr})
-    return {"model": body.get("model") or MODEL, "messages": msgs, "temperature": 0.3, "max_tokens": 6000,
-            "response_format": {"type": "json_object"}}
+    effort = body.get("effort") if body.get("effort") in ("low", "medium", "high") else EFFORT
+    return {"model": body.get("model") or MODEL, "messages": msgs, "temperature": 0.3,
+            "reasoning": {"effort": effort}, "response_format": {"type": "json_object"}}
 
 
 def _json_from(text):

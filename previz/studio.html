@@ -1081,6 +1081,7 @@ async function direct(instruction) {
   S.dir.busy = true; $('dSend').disabled = true; $('dSend').textContent = 'Directing…';
   dSay('u', esc(instruction));
   const wait = dSay('a meta', 'Grok is working on the shot…');
+  const t0 = Date.now(), tick = setInterval(() => { if (!wait.textContent.startsWith('Fixing')) wait.textContent = `Grok is working on the shot… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   const actor = (S.recipe.actors || [])[S.sel.actor];
   const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined,
                 history: S.dir.history.slice(-6)};
@@ -1094,7 +1095,7 @@ async function direct(instruction) {
       probs = d.recipe ? [...(d.problems || []), ...(d.problems && d.problems.length ? [] : await checkScene(d.recipe))] : [];
     }
     wait.remove();
-    const meta = `<div class="meta">${esc(d.model || 'grok')}${d.usage ? ' · ' + (d.usage.total_tokens || '') + ' tokens' : ''}</div>`;
+    const meta = `<div class="meta">${esc(d.model || 'grok')} · ${Math.round((Date.now() - t0) / 1000)} s${d.usage && d.usage.cost ? ' · $' + (+d.usage.cost).toFixed(3) : ''}</div>`;
     S.dir.history.push({role: 'user', content: instruction});
     if (!d.recipe) { dSay('a', esc(d.say) + meta); S.dir.history.push({role: 'assistant', content: d.say}); return; }
     if (probs.length) {
@@ -1110,7 +1111,7 @@ async function direct(instruction) {
     $('dInput').value = '';
   } catch (e) {
     wait.remove(); dSay('a bad', 'Could not direct: ' + esc(e.message || e));
-  } finally { S.dir.busy = false; $('dSend').disabled = false; $('dSend').textContent = 'Direct'; }
+  } finally { clearInterval(tick); S.dir.busy = false; $('dSend').disabled = false; $('dSend').textContent = 'Direct'; }
 }
 $('dSend').onclick = () => direct($('dInput').value);
 $('dInput').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); direct($('dInput').value); } };
