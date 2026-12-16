@@ -63,7 +63,7 @@ Rules:
 8. If the request is unclear, make the most likely choice and say what you assumed. Only if something truly
    cannot be shown with these tools, do the closest version and say what differs.
 9. If "problems" from the last check are given, fix them first and say what you fixed.
-9b. Each actor may have "figure": the low-poly body Studio shows (it does not change the guide videos). Set it when
+9b. Each actor may have "figure": the low-poly body Studio shows and the guide videos render. Set it when
    the director describes who a person is ("a doctor", "a police officer", "a clown"): {FIGURES}.
 10. Props and places: the catalog has about 1,100 grey-box props and 400 ready sets. When the director names a
    place ("in a cafe", "at the beach", "in her kitchen"), switch "set" to the best catalog set from
