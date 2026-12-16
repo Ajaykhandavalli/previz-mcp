@@ -256,7 +256,7 @@ def normalize(r):
     out["guide_body"] = "mannequin" if r.get("guide_body") == "mannequin" else "figure"
     out["depth"] = "linear" if r.get("depth") == "linear" else "inverse"
     out["clay"] = r.get("clay", True) is not False
-    for k, lo, hi, dv in (("clay_scale", 25, 100, 50), ("clay_samples", 1, 64, 8), ("depth_samples", 1, 16, 4)):
+    for k, lo, hi, dv in (("clay_scale", 25, 100, 40), ("clay_samples", 1, 64, 6), ("depth_samples", 1, 16, 3), ("clay_step", 1, 4, 2)):
         try:
             out[k] = int(min(hi, max(lo, float(r.get(k, dv)))))
         except (TypeError, ValueError):
@@ -902,17 +902,19 @@ class Shot:
             sc.cycles.use_denoising = False
         sc.view_settings.view_transform = "AgX"
         kd = os.path.join(out, "clay_frames"); shutil.rmtree(kd, ignore_errors=True); os.makedirs(kd)
-        for f in range(n):
+        step = int(self.r.get("clay_step", 2))          # every 2nd frame (12 fps for a 24 fps shot): half the time
+        fr = self._room_frame()
+        sc.render.use_persistent_data = True            # keep the scene between frames (faster)
+        for k, f in enumerate(list(range(0, n, step))):
             sc.frame_set(f)
-            sc.render.filepath = os.path.join(kd, f"{f:04d}.png")
+            sc.render.filepath = os.path.join(kd, f"{k:04d}.png")
             bpy.ops.render.render(write_still=True)
-            if progress and f % 12 == 0:
+            if progress and k % 6 == 0:
                 progress(0.5 + 0.45 * f / n)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(kd, "%04d.png"),
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", f"{fps}/{step}", "-i", os.path.join(kd, "%04d.png"),
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-r", str(fps),
                         os.path.join(out, "clay.mp4")], check=True)
-        fr = self._room_frame()
-        shutil.copy(os.path.join(kd, f"{fr:04d}.png"), os.path.join(out, "first_clay.png"))
+        shutil.copy(os.path.join(kd, f"{min(fr // step, (n - 1) // step):04d}.png"), os.path.join(out, "first_clay.png"))
         shutil.rmtree(kd, ignore_errors=True)
         # the preview and contact sheet show the clay version (easier to read for people and for the prompt AI)
         hw, hh = (W // 2) // 2 * 2, (H // 2) // 2 * 2
@@ -924,6 +926,7 @@ class Shot:
                         "-vf", f"select='not(mod(n\\,{step}))',scale=180:-2,tile=8x2", "-frames:v", "1", "-q:v", "4",
                         os.path.join(out, "sheet.jpg")], check=True)
         sc.render.resolution_percentage = pct
+        sc.render.use_persistent_data = False
         return sun, samples, den
 
     def _depth_range(self):

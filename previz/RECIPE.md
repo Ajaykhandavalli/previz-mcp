@@ -186,7 +186,7 @@ Guide quality options (top level of the recipe, all optional):
 - `guide_body`: "figure" (default: each person is a skinned low-poly body, their `figure` or a default one, so
   the depth shows head, hair, clothes, hands and feet) or "mannequin" (the old cylinder figure).
 - `depth`: "inverse" (default: near things get more grey levels, like Depth Anything) or "linear".
-- `clay`: true (default) renders clay.mp4 at `clay_scale` 50 (% of the frame size) with `clay_samples` 8.
-  false skips it (renders about 4x faster). `depth_samples` (default 4) smooths the depth edges.
+- `clay`: true (default) renders clay.mp4 at `clay_scale` 40 (% of the frame size), `clay_samples` 6, every
+  `clay_step` 2nd frame. false skips it (faster). `depth_samples` (default 3) smooths the depth edges.
 Prompt: plan_shot and get_shot return `video_prompt`, written from the recipe (lens, camera move, each person's
 actions with times, props). Use it as the H3 Lite prompt and add the look (outfit, light, mood) at the end.
