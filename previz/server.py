@@ -4,6 +4,9 @@ authenticated MCP front door (n8n). Only private-network callers are accepted.
 GET  /health                 ok + queue length
 GET  /guide                  recipe guide (markdown)
 GET  /sets                   ready-made sets and their marks
+GET  /catalog/props?q=red sofa&category=&limit=30   search ~1,100 grey-box props (name, size, category)
+GET  /catalog/sets?q=cafe&limit=10   search ~400 catalog sets (desc, size, marks, objects)
+GET  /catalog/set?name=cafe | /catalog/categories   one set's full placement list | prop categories
 GET  /moves?q=run&limit=12   motion library search (built-in and saved custom moves)
 GET  /poses                  custom-motion building blocks: controls, poses, gestures, hand shapes, reach anchors
 POST /preview_move {"move": {...}}  -> stick-figure sheet + GIF + text report of one move (a few seconds, no Blender)
@@ -236,6 +239,33 @@ def guide():
 @app.get("/sets")
 def sets():
     return SETS
+
+
+@app.get("/catalog/props")
+def catalog_props(q: str = "", category: str = "", limit: int = 30):
+    from . import catalog
+    return catalog.search_props(q, category=category or None, limit=max(1, min(300, limit)))
+
+
+@app.get("/catalog/sets")
+def catalog_sets(q: str = "", limit: int = 10):
+    from . import catalog
+    return catalog.search_sets(q, limit=max(1, min(100, limit)))
+
+
+@app.get("/catalog/set")
+def catalog_set(name: str):
+    from . import catalog
+    if not catalog.set_has(name):
+        raise HTTPException(404, "no such catalog set")
+    return catalog.set_spec(name)
+
+
+@app.get("/catalog/categories")
+def catalog_categories():
+    from . import catalog
+    return {"props": len(catalog.PROPS), "sets": len(catalog.SET_NAMES), "categories": catalog.categories(),
+            "set_templates": sorted(catalog.T), "set_names": list(catalog.SET_NAMES)}
 
 
 @app.get("/moves")

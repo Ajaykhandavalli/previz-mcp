@@ -20,6 +20,7 @@ from .draw import draw_pose, draw_hands
 from .scene import B, _clear, _depth_material, build_set, build_body, pose_body, _box, _cyl, make_camera, CAMERA_MOVES
 from . import assets, library, rig
 from .sets import SETS
+from . import catalog
 
 HIP_R, HIP_L = NAMES.index("r_hip"), NAMES.index("l_hip")
 # hand props: shape, size in metres. box size = (across the palm, along the fingers, thickness)
@@ -55,6 +56,33 @@ def _yaw_to(src_xy, dst_xy):
     return math.degrees(math.atan2(dx, -dy))
 
 
+# ---------------------------------------------------------------- catalog sets and props (previz/catalog.py)
+
+def _prop_mesh(name, geom, at, rot, mat):
+    """One catalog prop as a single mesh object: base on the floor at `at`, turned `rot` degrees (front faces -y at 0)."""
+    verts, faces = geom
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], [tuple(f) for f in faces])
+    me.validate(clean_customdata=False)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.location = (float(at[0]), float(at[1]), float(at[2]) if len(at) > 2 else 0.0)
+    o.rotation_euler = (0, 0, math.radians(rot))
+    o.data.materials.append(mat)
+    return o
+
+
+def build_catalog_set(name, mat):
+    spec = catalog.set_spec(name)
+    for p in spec["pieces"]:
+        t = p["type"]
+        if t == "box":
+            _box(p["name"], tuple(p["at"]), tuple(p["size"]), mat, rot_z=float(p.get("rot", 0)))
+        else:
+            _prop_mesh(p["name"], catalog.piece_geometry(p), p["at"], float(p.get("rot", 0)), mat)
+
+
 # ---------------------------------------------------------------- recipe validation
 
 def normalize(r):
@@ -74,21 +102,32 @@ def normalize(r):
     out["far"] = float(r.get("far", 16))
     s = r.get("set", "empty")
     s = {"name": s} if isinstance(s, str) else dict(s)
-    if s.get("name", "empty") not in SETS:
+    if s.get("name", "empty") not in SETS and not catalog.set_has(s.get("name", "")):
         saved = assets.get("sets", s.get("name"))      # a saved set: its base plus its own removes and adds
         if saved is None:
-            raise RecipeError(f"unknown set '{s.get('name')}'. Sets: {', '.join(SETS)} (or a saved set from the library)")
+            near = [x["name"] for x in catalog.search_sets(str(s.get("name", "")).replace("_", " "), limit=5)]
+            raise RecipeError(f"unknown set '{s.get('name')}'. Built-in sets: {', '.join(SETS)}; catalog sets like "
+                              f"{', '.join(near) or 'living_room, cafe, city_street'} (search_sets); or a saved set")
         d = saved["data"]
         s = dict(s, name=d["base"], saved=saved["name"], remove=list(d.get("remove", [])) + list(s.get("remove", [])),
                  add=list(d.get("add", [])) + list(s.get("add", [])))
     s.setdefault("name", "empty")
+    s["catalog"] = s["name"] not in SETS
     s["remove"] = list(s.get("remove", []))
-    s["add"] = list(s.get("add", []))
+    s["add"] = [dict(a) for a in s.get("add", [])]
     for a in s["add"]:
-        if a.get("type", "box") not in ("box", "cylinder"):
-            raise RecipeError("set.add items need type 'box' or 'cylinder'")
-        if "at" not in a:
-            raise RecipeError("set.add items need 'at': [x, y, z] (centre)")
+        t = a.get("type", "box")
+        if t not in ("box", "cylinder") and not catalog.has(t):
+            near = [x["name"] for x in catalog.search_props(str(t).replace("_", " "), limit=5)]
+            raise RecipeError(f"set.add type '{t}' is not 'box', 'cylinder' or a catalog prop"
+                              + (f" (did you mean {', '.join(near)}?)" if near else " (search_props finds props)"))
+        if "at" not in a or not 2 <= len(a["at"]) <= 3:
+            raise RecipeError("set.add items need 'at': [x, y, z] (box/cylinder: centre; catalog prop: [x, y] floor point, "
+                              "optional z = height of its base, e.g. a table top)")
+        if t not in ("box", "cylinder") and len(a["at"]) == 2:
+            a["at"] = [float(a["at"][0]), float(a["at"][1]), 0.0]
+        if t in ("box", "cylinder") and len(a["at"]) == 2:
+            a["at"] = [float(a["at"][0]), float(a["at"][1]), float(a.get("size", [1, 1, 1])[2]) / 2 if t == "box" else float(a.get("h", 1.0)) / 2]
     out["set"] = s
 
     fx = []
@@ -480,7 +519,10 @@ class Shot:
         sc.frame_start, sc.frame_end = 0, n - 1
         world = bpy.data.worlds.new("w"); sc.world = world; world.color = (0, 0, 0)
         mat = _depth_material(1.5, r["far"])
-        build_set(r["set"]["name"], mat)
+        if r["set"].get("catalog"):
+            build_catalog_set(r["set"]["name"], mat)
+        else:
+            build_set(r["set"]["name"], mat)
         removed = []
         for pat in r["set"]["remove"]:
             for o in list(bpy.data.objects):
@@ -492,6 +534,8 @@ class Shot:
             nm = a.get("name", f"added_{i}")
             if a.get("type", "box") == "box":
                 _box(nm, tuple(a["at"]), tuple(a.get("size", [1, 1, 1])), mat, rot_z=float(a.get("rot", 0)))
+            elif a["type"] != "cylinder":
+                _prop_mesh(nm, catalog.geometry(a["type"]), a["at"], float(a.get("rot", 0)), mat)
             else:
                 _cyl(nm, tuple(a["at"]), float(a.get("r", 0.3)), float(a.get("h", 1.0)), mat, verts=16)
         self.set_objs = [o for o in bpy.data.objects if o.type == "MESH"]

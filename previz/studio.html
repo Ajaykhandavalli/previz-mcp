@@ -604,7 +604,10 @@ function renderSceneForm(keepFocus) {
   const moveNames = S.moves.map(m => m.name);
   let h = '<h3>Shot</h3>';
   const savedSets = (S.lib.sets || []).map(x => [x.name, x.name + ' (saved)']);
-  h += field('Set', `<select data-k="set">${opts([...(Object.keys(S.sets).length ? Object.keys(S.sets) : [setName]), ...savedSets], setName)}</select> <button class="small" data-act="editSet">pieces…</button>`);
+  const catSets = (S.cat && S.cat.set_names) || [];
+  h += field('Set', `<input list="setList" data-k="set" value="${esc(setName)}" style="width:150px" title="Type to pick from ${Object.keys(S.sets).length} built-in, ${savedSets.length} saved and ${catSets.length} catalog sets">
+    <button class="small" data-act="editSet" title="Pieces, props from the catalog, set search">pieces…</button>
+    <datalist id="setList">${[...Object.keys(S.sets), ...savedSets.map(x => x[0]), ...catSets].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`);
   h += field('Length', `<input type="number" data-k="duration" min="2" max="15" step="0.5" value="${r.duration || 8}"> s`);
   h += field('Frame', `<select data-k="size">${opts(['720x1280', '1280x720', '720x720', '768x1344', '1344x768', '576x1024', '1024x576'], r.size || '720x1280')}</select>`);
   h += '<h3>Camera</h3>';
@@ -646,7 +649,11 @@ $('pane-scene').addEventListener('change', e => {
   const el = e.target, k = el.dataset.k; if (!k) return;
   const r = S.recipe, v = el.type === 'number' ? parseFloat(el.value) : el.value;
   const i = el.dataset.a !== undefined ? +el.dataset.a : null;
-  if (k === 'set') r.set = v;
+  if (k === 'set') {
+    const known = v in S.sets || (S.lib.sets || []).some(x => x.name === v) || ((S.cat && S.cat.set_names) || []).includes(v);
+    if (!known) { status(`No set called "${v}". Pick one from the list, or search sets in Library.`, 'bad'); el.value = typeof r.set === 'string' ? r.set : (r.set && r.set.name) || 'empty'; return; }
+    r.set = v;
+  }
   else if (k === 'duration') r.duration = v;
   else if (k === 'size') r.size = v;
   else if (k === 'cam.mode') { if (v === 'keys') { delete r.camera.preset; r.camera.keys = r.camera.keys || [{t: 0, pos: [0, -5, 1.5], look: r.actors[0] ? r.actors[0].name : [0, 0, 1.2]}]; } else { r.camera.preset = v; delete r.camera.keys; delete r.camera.follow; r.camera.target = r.camera.target || (r.actors[0] || {}).name; } }
@@ -877,9 +884,9 @@ function itemRow(kind, it, uses) {
 }
 function setPieces() {   // groups of set objects in the current scene, by name without the trailing number
   const r = S.recipe, st = typeof r.set === 'string' ? {name: r.set} : (r.set || {name: 'empty'});
-  const removed = new Set(st.remove || []), groups = new Map();
+  const removed = new Set(st.remove || []), groups = new Map(), addedNames = new Set((st.add || []).map(o => o.name));
   for (const o of (S.data ? S.data.static : [])) {
-    if (o.name.startsWith('added_')) continue;
+    if (o.name.startsWith('added_') || addedNames.has(o.name)) continue;
     const base = o.name.replace(/\d+$/, ''), pat = base === o.name ? o.name : base + '*';
     groups.set(pat, (groups.get(pat) || 0) + 1);
   }
@@ -917,11 +924,19 @@ function renderLibrary() {
     <div class="pieces" style="max-height:180px;overflow:auto;margin:6px 0">${groups.map(([pat, n]) => `<label style="display:inline-block;width:48%"><input type="checkbox" data-piece="${esc(pat)}" ${removed.has(pat) ? '' : 'checked'}> ${esc(pat.replace('*', '').replace(/_$/, ''))}${n > 1 ? ` <span class="muted">×${n}</span>` : ''}</label>`).join('') || '<span class="muted">Update the scene to list pieces.</span>'}</div>`;
   (st.add || []).forEach((o, j) => {
     const cyl = o.type === 'cylinder', at = o.at || [0, 0, 0], sz = o.size || [1, 1, 1];
+    if (o.type && o.type !== 'box' && !cyl) {   // a catalog prop: base on the floor (or on z), turned rot degrees
+      h += `<div class="row"><b title="${esc(o.type)}">${esc(o.name || o.type)}</b> at <input type="number" step="0.1" data-add="${j}" data-f="at0" value="${at[0]}"><input type="number" step="0.1" data-add="${j}" data-f="at1" value="${at[1]}"><input type="number" step="0.05" data-add="${j}" data-f="at2" value="${at[2] ?? 0}" title="height of its base (0 = floor)">
+        rot <input type="number" step="15" data-add="${j}" data-f="rot" value="${o.rot ?? 0}"><button class="small" data-lib="delAdd" data-n="${j}">×</button></div>`;
+      return;
+    }
     h += `<div class="row"><b>${cyl ? 'cyl' : 'box'}</b> at <input type="number" step="0.1" data-add="${j}" data-f="at0" value="${at[0]}"><input type="number" step="0.1" data-add="${j}" data-f="at1" value="${at[1]}"><input type="number" step="0.1" data-add="${j}" data-f="at2" value="${at[2]}">
       ${cyl ? `r <input type="number" step="0.05" data-add="${j}" data-f="r" value="${o.r ?? 0.3}"> h <input type="number" step="0.1" data-add="${j}" data-f="h" value="${o.h ?? 1}">`
             : `size <input type="number" step="0.1" data-add="${j}" data-f="s0" value="${sz[0]}"><input type="number" step="0.1" data-add="${j}" data-f="s1" value="${sz[1]}"><input type="number" step="0.1" data-add="${j}" data-f="s2" value="${sz[2]}"> rot <input type="number" step="5" data-add="${j}" data-f="rot" value="${o.rot ?? 0}">`}
       <button class="small" data-lib="delAdd" data-n="${j}">×</button></div>`;
   });
+  h += `<div class="card" style="margin:6px 0"><b>Catalog</b> <span class="muted">${S.cat ? S.cat.props + ' props, ' + S.cat.sets + ' sets' : ''}</span>
+    <div class="row"><input id="catQ" placeholder="find props: sofa, car, tree, drum kit…" style="flex:1" value="${esc(S.catQ || '')}"><button class="small" data-lib="catProps">Props</button><button class="small" data-lib="catSets">Sets</button></div>
+    <div id="catRes" style="max-height:220px;overflow:auto">${S.catRes || ''}</div></div>`;
   h += `<div class="row"><button class="small" data-lib="addBox">+ box</button><button class="small" data-lib="addCyl">+ cylinder</button><span class="muted">x right, y away, z up (m); z is the centre height</span></div>
     <div class="row"><input id="seName" placeholder="name, e.g. milan_quiet" style="width:120px"><input id="seDesc" placeholder="short description" style="flex:1"></div>
     <div class="row"><button class="small primary" data-lib="saveSet">Save this set</button></div></div>`;
@@ -933,6 +948,7 @@ function setObj() {   // the recipe's set as an object we can edit
   const r = S.recipe; if (typeof r.set === 'string' || !r.set) r.set = {name: r.set || 'empty'};
   r.set.remove = r.set.remove || []; r.set.add = r.set.add || []; return r.set;
 }
+$('pane-library').addEventListener('keydown', e => { if (e.target.id === 'catQ' && e.key === 'Enter') { e.preventDefault(); $('pane-library').querySelector('[data-lib="catProps"]').click(); } });
 $('pane-library').addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.piece) { const st = setObj(), pat = el.dataset.piece; st.remove = st.remove.filter(x => x !== pat); if (!el.checked) st.remove.push(pat); changed(300); return; }
@@ -958,6 +974,25 @@ $('pane-library').addEventListener('click', async e => {
     const p = S.lib.props.find(x => x.name === name); (a.props = a.props || []).push({type: name, hand: p.data.hand || 'r'});
     renderSceneForm(); changed(300); status(`${a.name} now holds ${name}`, 'good');
   } else if (act === 'useSet') { r.set = name; renderSceneForm(); renderLibrary(); changed(300); status(`Set "${name}" in use`, 'good'); }
+  else if (act === 'catProps' || act === 'catSets') {
+    const q = $('catQ').value.trim(); S.catQ = q;
+    try {
+      if (act === 'catProps') {
+        const res = await apiGet('/catalog/props?limit=40&q=' + encodeURIComponent(q));
+        S.catRes = res.map(p => `<div class="lib-item"><span class="nm">${esc(p.name)}</span><span class="grow muted">${p.category} · ${p.size.join(' × ')} m</span><button class="small" data-lib="catAdd" data-name="${esc(p.name)}">Add</button></div>`).join('') || '<p class="muted">Nothing found.</p>';
+      } else {
+        const res = await apiGet('/catalog/sets?limit=12&q=' + encodeURIComponent(q));
+        S.catRes = res.map(x => `<div class="lib-item"><span class="nm">${esc(x.name)}</span><span class="grow muted" title="${esc(x.desc)}">${esc(x.desc)}</span><button class="small" data-lib="useSet" data-name="${esc(x.name)}">Use</button></div>`).join('') || '<p class="muted">Nothing found.</p>';
+      }
+      $('catRes').innerHTML = S.catRes;
+    } catch (err) { status(String(err.message || err), 'bad'); }
+  }
+  else if (act === 'catAdd') {
+    const st = setObj(), base = name.replace(/_(xs|s|l|xl)$/, '').replace(/_[a-z0-9]+$/, '') || name;
+    const taken = new Set(st.add.map(o => o.name)); let nm = base, k = 2; while (taken.has(nm)) nm = base + '_' + (k++);
+    st.add.push({type: name, at: [1.0, 1.0, 0], rot: 0, name: nm});
+    renderLibrary(); changed(300); status(`Added ${name}. Set where it stands (x right, y away from the camera) and rot.`, 'good');
+  }
   else if (act === 'addBox' || act === 'addCyl') { setObj().add.push(act === 'addBox' ? {type: 'box', at: [1, 1, 0.5], size: [1, 1, 1], rot: 0} : {type: 'cylinder', at: [1, 1, 0.5], r: 0.3, h: 1}); renderLibrary(); changed(300); }
   else if (act === 'delAdd') { setObj().add.splice(+b.dataset.n, 1); renderLibrary(); changed(300); }
   else if (act === 'saveSet') {
@@ -1080,6 +1115,16 @@ function dSay(cls, html) { const el = document.createElement('div'); el.classNam
 async function checkScene(recipe) {   // the full scene check; returns a list of problems that stop the scene from building
   try { await apiPost('/scene_data', {recipe}); return []; } catch (e) { return [String(e.message || e)]; }
 }
+async function dirAsk(body, wait) {   // one retry when the AI's answer could not be read (broken JSON, empty answer)
+  try { return await apiPost('/director/ask', body); }
+  catch (e) {
+    const m = String(e.message || e);
+    if (!/could not read the model|did not answer with JSON|sent no answer/.test(m)) throw e;
+    if (wait) wait.textContent = 'The answer was not valid JSON, asking again…';
+    return await apiPost('/director/ask', {...body, instruction: body.instruction +
+      '\n\n(Your last answer was not valid JSON: ' + m.slice(0, 160) + '. Answer again with ONE valid JSON object only: commas between items, quotes inside text escaped as \\", no comments.)'});
+  }
+}
 async function direct(instruction) {
   if (S.dir.busy || !instruction.trim()) return;
   S.dir.busy = true; $('dSend').disabled = true; $('dSend').textContent = 'Directing…';
@@ -1091,11 +1136,11 @@ async function direct(instruction) {
   const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined, provider: $('dModel').value, model: $('dModelId').value.trim() || undefined,
                 history: S.dir.history.slice(-6)};
   try {
-    let d = await apiPost('/director/ask', {...base, instruction, recipe: S.recipe});
+    let d = await dirAsk({...base, instruction, recipe: S.recipe}, wait);
     let probs = d.recipe ? [...(d.problems || []), ...(d.problems && d.problems.length ? [] : await checkScene(d.recipe))] : [];
     if (d.recipe && probs.length) {   // one automatic fix round
       wait.textContent = 'Fixing: ' + probs.join(' · ');
-      d = await apiPost('/director/ask', {...base, recipe: d.recipe, problems: probs,
+      d = await dirAsk({...base, recipe: d.recipe, problems: probs,
         instruction: 'Your last change has the problems listed. Fix them and keep everything else. The request was: ' + instruction});
       probs = d.recipe ? [...(d.problems || []), ...(d.problems && d.problems.length ? [] : await checkScene(d.recipe))] : [];
     }
@@ -1132,7 +1177,7 @@ $('dUndo').onclick = () => {
 async function loadMoves() { S.moves = await apiGet('/moves?limit=1000'); }
 (async () => {
   try {
-    [S.sets, S.poses] = await Promise.all([apiGet('/sets'), apiGet('/poses')]);
+    [S.sets, S.poses, S.cat] = await Promise.all([apiGet('/sets'), apiGet('/poses'), apiGet('/catalog/categories').catch(() => null)]);
     await loadMoves();
     await loadLibrary();
   } catch (e) { status('Could not reach the render service: ' + (e.message || e), 'bad'); }

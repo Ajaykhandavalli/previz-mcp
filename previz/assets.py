@@ -109,11 +109,13 @@ def _check(kind, name, data):
     from .sets import SETS
     try:
         if kind == "sets":
-            if name in SETS:
-                raise AssetError(f"'{name}' is a built-in set name; pick another")
+            from . import catalog as _cat
+            if name in SETS or _cat.set_has(name):
+                raise AssetError(f"'{name}' is a built-in or catalog set name; pick another")
+            from . import catalog
             base = data.get("base", "empty")
-            if base not in SETS:
-                raise AssetError(f"base must be a built-in set: {', '.join(SETS)}")
+            if base not in SETS and not catalog.set_has(base):
+                raise AssetError(f"base must be a built-in set ({', '.join(SETS)}) or a catalog set (search_sets)")
             s = normalize({"set": {"name": base, "remove": data.get("remove", []), "add": data.get("add", [])}})["set"]
             out = {"base": base, "remove": [str(x) for x in s["remove"]][:300], "add": s["add"][:200]}
             if data.get("marks"):

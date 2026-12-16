@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from . import assets, library, rig
+from . import assets, catalog, library, rig
 from .sets import SETS
 
 PROVIDERS = {   # the n8n proxy calls the service with its own stored key
@@ -61,6 +61,16 @@ Rules:
 8. If the request is unclear, make the most likely choice and say what you assumed. Only if something truly
    cannot be shown with these tools, do the closest version and say what differs.
 9. If "problems" from the last check are given, fix them first and say what you fixed.
+10. Props and places: the catalog has about 1,100 grey-box props and 400 ready sets. When the director names a
+   place ("in a cafe", "at the beach", "in her kitchen"), switch "set" to the best catalog set from
+   "catalog_sets" in the message (or a built-in set), and move actors to its marks. When the director names
+   objects ("a sofa", "two chairs", "a red car"), add catalog props from "catalog_props" in the message to
+   set.add: {"type": "<prop name>", "at": [x, y] (floor point under its centre) or [x, y, z] (z = height of its
+   base, e.g. a table top), "rot": deg, "name": "short_name"}. At rot 0 a prop's front faces the camera (-y);
+   rot 180 faces away; 90 turns it to face +x. "size" is [width, depth, height] in m: put a prop against a back
+   wall at y = wall y - depth/2, keep 0.3 m+ clear of actors' paths, and set z on top of a table to place
+   things on it. Remove set objects by name with set.remove. Use only prop names given in the message (or
+   box/cylinder). A plain colour or material word ("red", "wooden") is for the video prompt only.
 """
 
 
@@ -79,6 +89,42 @@ def _sets_text():
         marks = ", ".join(f"{n} {v}" for n, v in (s.get("marks") or {}).items())
         out.append(f"- {k}: {s.get('desc', '')} Size {s.get('size', '?')}. Marks: {marks}")
     return "\n".join(out)
+
+
+def _catalog_text():
+    cats = catalog.categories()
+    tn = sorted(catalog.T)
+    return ("Props by category (count): " + ", ".join(f"{c['category']} ({c['count']})" for c in cats) + ".\n"
+            "Catalog set names (each also comes as _small, _large, _busy, _minimal and _flipped): " + ", ".join(tn) + ".\n"
+            "The message lists the props and sets that match the director's words (catalog_props, catalog_sets) and the "
+            "objects of the current catalog set (current_set_objects).")
+
+
+def _catalog_context(recipe, instr, history):
+    """Catalog props and sets that fit the director's words, plus where things are in the current catalog set."""
+    words = instr + " " + " ".join(h.get("content", "")[:300] for h in history[-2:] if isinstance(h, dict) and h.get("role") == "user")
+    props, sets = catalog.mentioned(words, max_props=30, max_sets=5)
+    out = {"catalog_props": [f"{p['name']} {p['size']}" for p in props],
+           "catalog_sets": []}
+    seen = set()
+    for x in sets:
+        tn = catalog.SET_NAMES[x["name"]][0]
+        desc = x["desc"] if tn not in seen else x["desc"][len(catalog.T[tn]["desc"]):].strip() or "variant"
+        seen.add(tn)
+        out["catalog_sets"].append(f"{x['name']}: {desc} {x['size']}. Marks {x['marks']}")
+    s = recipe.get("set", "empty")
+    sname = s if isinstance(s, str) else (s or {}).get("name", "")
+    if catalog.set_has(sname):
+        sp = catalog.set_spec(sname)
+        objs = []
+        for p in sp["pieces"]:
+            if p["name"] in ("floor", "ground"):
+                continue
+            at = [round(v, 2) for v in p["at"]]
+            objs.append(f"{p['name']} ({p['type']}) at {at}" + (f" rot {p['rot']:g}" if p.get("rot") else ""))
+        out["current_set_objects"] = objs[:80]
+        out["current_set_marks"] = sp["marks"]
+    return out
 
 
 def _library_text(project):
@@ -123,6 +169,7 @@ def build_request(body):
         "## Custom motion controls\n" + _poses_text(),
         "## Motion library (move names)\n" + _moves_text(),
         "## Ready-made sets\n" + _sets_text(),
+        "## Prop and set catalog\n" + _catalog_text(),
         "## Saved library for this project\n" + _library_text(project),
     ])
     msgs = [{"role": "system", "content": system}]
@@ -136,6 +183,7 @@ def build_request(body):
         ctx["playhead_seconds"] = round(float(body["t"]), 2)
     if body.get("problems"):
         ctx["problems"] = [str(p)[:400] for p in body["problems"]][:12]
+    ctx.update(_catalog_context(recipe, instr, body.get("history") or []))
     msgs.append({"role": "user", "content": json.dumps(ctx) + "\n\nDirector: " + instr})
     effort = body.get("effort") if body.get("effort") in ("low", "medium", "high") else EFFORT
     provider = body.get("provider") if body.get("provider") in PROVIDERS else PROVIDER
@@ -157,9 +205,73 @@ def _json_from(text):
     if m:
         text = m.group(1)
     i, j = text.find("{"), text.rfind("}")
-    if i < 0 or j < i:
+    if i < 0:
         raise ValueError("the model did not answer with JSON")
-    return json.loads(text[i:j + 1])
+    return _loads_lenient(text[i:j + 1] if j > i else text[i:])
+
+
+_CLOSE = {"{": "}", "[": "]"}
+
+
+def _loads_lenient(t):
+    """json.loads that mends the slips models make: a missing comma, a stray trailing comma, an unescaped quote
+    inside a string, comments, smart quotes, a cut-off end, extra text after the object."""
+    t = t.replace("\u201c", '"').replace("\u201d", '"')
+    t = re.sub(r"(?m)^\s*//.*$", "", t)
+    first = None
+    for _ in range(80):
+        try:
+            return json.loads(t)
+        except json.JSONDecodeError as e:
+            first = first or e
+            p, msg = e.pos, e.msg
+            prev = len(t[:p].rstrip()) - 1          # last non-space character before the error
+            if msg.startswith("Extra data"):
+                t = t[:p]
+            elif msg.startswith("Illegal trailing comma"):
+                t = t[:prev] + t[prev + 1:] if prev >= 0 and t[prev] == "," else t[:p] + t[p + 1:]
+            elif msg.startswith("Expecting ',' delimiter") and p >= len(t.rstrip()):
+                t = _close(t)
+            elif msg.startswith("Expecting ',' delimiter"):
+                if (prev >= 0 and t[prev] == '"' and t[p] not in '"{[]}-0123456789,:'
+                        and not re.match(r"(true|false|null)\b", t[p:])):
+                    t = t[:prev] + '\\"' + t[prev + 1:]      # a quote inside a string: escape it
+                else:
+                    t = t[:p] + "," + t[p:]
+            elif msg.startswith("Expecting property name") or msg.startswith("Expecting value"):
+                if prev >= 0 and t[prev] == ",":
+                    t = t[:prev] + t[prev + 1:]           # trailing comma
+                elif p >= len(t.rstrip()):
+                    t = _close(t)
+                else:
+                    break
+            elif msg.startswith("Expecting ':' delimiter") and prev >= 0 and t[prev] == '"':
+                t = t[:prev] + '\\"' + t[prev + 1:]
+            elif msg.startswith("Unterminated string"):
+                t = _close(t + '"')
+            elif msg.startswith("Invalid control character"):
+                t = t[:p] + {"\n": "\\n", "\t": "\\t", "\r": ""}.get(t[p], " ") + t[p + 1:]
+            else:
+                break
+    raise first
+
+
+def _close(t):
+    """Close every bracket a cut-off answer left open."""
+    stack, ins, esc = [], False, False
+    for ch in t:
+        if ins:
+            esc = (ch == "\\" and not esc)
+            if ch == '"' and not esc:
+                ins = False
+            continue
+        if ch == '"':
+            ins = True
+        elif ch in "{[":
+            stack.append(_CLOSE[ch])
+        elif ch in "}]" and stack:
+            stack.pop()
+    return t.rstrip().rstrip(",") + ("\"" if ins else "") + "".join(reversed(stack))
 
 
 def check(recipe):
@@ -172,8 +284,18 @@ def check(recipe):
         probs.append("duration must be 2-15 seconds")
     s = recipe.get("set", "empty")
     sname = s if isinstance(s, str) else (s or {}).get("name", "empty")
-    if sname not in SETS and not assets.get("sets", sname):
+    if sname not in SETS and not catalog.set_has(sname) and not assets.get("sets", sname):
         probs.append(f"unknown set '{sname}'")
+    if isinstance(s, dict):
+        for a in s.get("add") or []:
+            t = (a or {}).get("type", "box") if isinstance(a, dict) else None
+            if t is None:
+                probs.append("set.add items must be objects")
+            elif t not in ("box", "cylinder") and not catalog.has(t):
+                near = [x["name"] for x in catalog.search_props(str(t).replace("_", " "), limit=4)]
+                probs.append(f"set.add: unknown prop '{t}'" + (f" (try {', '.join(near)})" if near else ""))
+            elif "at" not in a:
+                probs.append(f"set.add '{a.get('name', t)}' needs 'at'")
     actors = recipe.get("actors")
     if not isinstance(actors, list) or not actors:
         probs.append("actors must be a non-empty list")

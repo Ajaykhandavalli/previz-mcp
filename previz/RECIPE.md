@@ -23,9 +23,16 @@ view makes image models draw a faceless mannequin.
 - room_t: time of the "room" still (set without people) for making a matching start photo. Default: first moment the camera is fully on an actor.
 
 ## set
-`name`: one of list_sets. `remove`: object names (or prefix with `*`). `add`: extra props:
-`{"type": "box", "name": "crate", "at": [x, y, z_centre], "size": [sx, sy, sz], "rot": deg}` or
-`{"type": "cylinder", "at": [x, y, z_centre], "r": 0.3, "h": 1.0}`.
+`name`: a built-in set (list_sets), a catalog set (`search_sets`: about 400 rooms and places, e.g. living_room,
+kitchen, cafe, office, gym, city_street, park, beach, rooftop, subway_platform; each also as _small, _large, _busy,
+_minimal, _flipped) or a saved set. `remove`: object names (or prefix with `*`). `add`: extra pieces:
+- a catalog prop (`search_props`: about 1,100 grey-box props: furniture, kitchen, bathroom, office, tech, vehicles,
+  street, nature, sport, music, buildings, structures): `{"type": "sofa_3seat", "name": "sofa", "at": [x, y], "rot": deg}`.
+  `at` is the floor point under its centre; add a third value to stand it on something (`[x, y, 0.75]` on a desk top).
+  At rot 0 its front faces the camera (-y); 180 faces away. Its `size` [width, depth, height] comes with the search.
+- a plain shape: `{"type": "box", "name": "crate", "at": [x, y, z_centre], "size": [sx, sy, sz], "rot": deg}` or
+  `{"type": "cylinder", "at": [x, y, z_centre], "r": 0.3, "h": 1.0}`.
+A catalog set lists its objects and marks with `search_sets` (or GET /catalog/set?name=cafe).
 
 ## actors
 ```json
