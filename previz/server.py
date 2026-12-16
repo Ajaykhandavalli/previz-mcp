@@ -190,6 +190,7 @@ def janitor():
 
 
 BUSY = {"job": None}
+LAST = {}       # the last finished render, for /health (a quick live check without knowing the job id)
 
 
 def _mark_orphans():
@@ -216,6 +217,10 @@ def worker():
         except Exception as e:
             _write(job, status="failed", error=str(e)[:500], finished=time.time())
         finally:
+            st = _status(job) or {}
+            LAST.clear()
+            LAST.update(job=job, status=st.get("status"), seconds=round(time.time() - float(st.get("started") or time.time())),
+                        bodies=(st.get("report") or {}).get("bodies"), error=(st.get("error") or "")[:200] or None)
             BUSY["job"] = None
             q.task_done()
 
@@ -229,7 +234,7 @@ threading.Thread(target=janitor, daemon=True).start()
 def health():
     du = shutil.disk_usage(DATA)
     return {"ok": True, "queued": q.qsize(), "busy": BUSY["job"] is not None or q.qsize() > 0, "version": VERSION,
-            "disk_free_gb": round(du.free / 1e9, 1),
+            "disk_free_gb": round(du.free / 1e9, 1), "last_render": LAST or None,
             "cleanup": {"videos_kept_hours": VIDEO_HOURS, "jobs_kept_days": KEEP_DAYS, "runs": "hourly",
                         "last_run_utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(CLEAN["last"])) if CLEAN.get("last") else None,
                         "last_freed_mb": CLEAN.get("freed_mb"), "last_jobs_removed": CLEAN.get("jobs_removed")}}
