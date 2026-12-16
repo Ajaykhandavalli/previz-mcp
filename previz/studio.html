@@ -1049,7 +1049,7 @@ function tab(name) {
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 function renderAll() { renderSceneForm(); renderPose(); renderNotes(); syncJson(); drawMarkers(); }
-async function loadMoves() { S.moves = await apiGet('/moves?limit=50'); }
+async function loadMoves() { S.moves = await apiGet('/moves?limit=1000'); }
 (async () => {
   try {
     [S.sets, S.poses] = await Promise.all([apiGet('/sets'), apiGet('/poses')]);

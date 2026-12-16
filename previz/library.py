@@ -112,6 +112,8 @@ def save_custom(d):
         raise ValueError(f"base must be a built-in move (e.g. stand). Unknown: {base}")
     rig.expand(d.get("layers", []))       # raises on bad keys
     keep = {k: d[k] for k in ("name", "base", "layers", "desc", "tags", "speed", "loop", "duration", "skip") if k in d}
+    if isinstance(keep.get("tags"), (list, tuple)):
+        keep["tags"] = " ".join(str(x) for x in keep["tags"])
     keep["base"] = base
     keep.setdefault("desc", "Custom move")
     if name not in custom_moves() and len(custom_moves()) >= 500:
@@ -131,6 +133,10 @@ def _stats(name):
     h0, h1 = hip(0.0), hip(c.duration - 0.01)
     d = h1 - h0
     return dict(length_s=round(c.duration, 2), travel_m=round(float(math.hypot(d[0], d[2])), 2))
+
+
+def _tag_text(t):
+    return " ".join(str(x) for x in t) if isinstance(t, (list, tuple)) else str(t or "")
 
 
 def catalog(cache=None):
@@ -164,7 +170,7 @@ def catalog(cache=None):
         except Exception:
             last = 0
         b = MOVES[d["base"]]
-        row = dict(name=k, desc=d.get("desc", ""), tags=(d.get("tags", "") + " custom").strip(),
+        row = dict(name=k, desc=d.get("desc", ""), tags=(_tag_text(d.get("tags")) + " custom").strip(),
                    travels=b["travel"], custom=True, base=d["base"], length_s=round(last + 0.5, 2))
         if d.get("loop", b.get("loop")):
             row["holds"] = "keeps going (the base loops), so it fits any length"

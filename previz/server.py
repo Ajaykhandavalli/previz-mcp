@@ -238,7 +238,7 @@ def sets():
 
 @app.get("/moves")
 def moves(q: str = "", limit: int = 12):
-    return library.search(q, limit=max(1, min(50, limit)))
+    return library.search(q, limit=max(1, min(1000, limit)))
 
 
 @app.post("/plan")
