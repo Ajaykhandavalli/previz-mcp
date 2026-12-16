@@ -53,6 +53,7 @@ table.mini{width:100%;border-collapse:collapse}
 table.mini td{padding:2px 2px}
 table.mini input,table.mini select{width:100%}
 .issues div{padding:3px 6px;border-left:3px solid var(--warn);margin:3px 0;background:#2a2620;cursor:pointer}
+.issue.bad{padding:6px 8px;border-left:3px solid var(--bad);background:#2d1f22;border-radius:4px;margin:6px 0}
 .issues div.ok{border-color:var(--good);background:#1f2a23;cursor:default}
 #view{position:relative;min-height:0;background:#0f1012}
 #view canvas{display:block}
@@ -115,6 +116,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
       <button data-tab="director">Director</button>
       <button data-tab="pose">Pose</button>
       <button data-tab="library">Library</button>
+      <button data-tab="video" title="Make the final video on WaveSpeed from your images and the guide video">Video</button>
       <button data-tab="notes">Notes</button>
       <button data-tab="recipe">Recipe</button>
     </div>
@@ -130,6 +132,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
     </div>
     <div class="pane" id="pane-pose"></div>
     <div class="pane" id="pane-library"></div>
+    <div class="pane" id="pane-video"></div>
     <div class="pane" id="pane-notes"></div>
     <div class="pane" id="pane-recipe">
       <h3>Recipe JSON</h3>
@@ -1207,6 +1210,9 @@ function showRendered(st) {
   $('rendVideo').src = url('preview.mp4');
   $('rLinks').innerHTML = (st.files || []).map(f => `<a href="${url(f)}" target="_blank" style="color:var(--accent)">${f}</a>`).join(' · ');
   $('rendInfo').textContent = `job ${st.job}`;
+  if (S.vid.job !== st.job) { S.vid.job = st.job; S.vid.photoP = ''; }
+  $('rLinks').innerHTML += ` · <a href="#" id="rToVideo" style="color:var(--accent)">Make final video →</a>`;
+  $('rToVideo').onclick = e => { e.preventDefault(); tab('video'); };
 }
 const rv = $('rendVideo');
 const rFrame = () => Math.round(rv.currentTime * fps());
@@ -1216,6 +1222,117 @@ $('rNext').onclick = () => { rv.pause(); rv.currentTime = (rFrame() + 1) / fps()
 $('rClose').onclick = () => { $('rendered').style.display = 'none'; rv.pause(); };
 $('rAddNote').onclick = () => { const t = $('rNote').value.trim(); if (!t) return; showFrame(rFrame()); addNote(t, 'render'); $('rNote').value = ''; };
 
+// ------------------------------------------------------------ final video (stage 2): your images + the guide video -> WaveSpeed -> MP4
+S.vid = {images: [], job: null, edited: false, poll: null, clip: null};
+function vidEst() {
+  const d = +($('vDur') && $('vDur').value) || 8, res = ($('vRes') && $('vRes').value) || '768p', st = ($('vStart') && $('vStart').value) || 'seedream';
+  return Math.round((d * (res === '480p' ? 0.05 : 0.09) + (st === 'seedream' ? 0.04 : 0)) * 100) / 100;
+}
+function renderVideo() {
+  const j = S.vid.job, v = S.vid;
+  let h = '<h3>Final video (WaveSpeed)</h3>';
+  h += '<p class="hint">Upload pictures of the people (faces, outfits, the place). WaveSpeed makes a start photo from them in the layout of your set (Seedream 5.5), then turns it into a video that follows your rendered guide: the moves and the camera (MiniMax H3 Lite). The MP4 is saved here for you to download.</p>';
+  h += `<div class="row"><label>Guide</label>${j ? `<span>render <code>${esc(j.slice(0, 8))}</code></span> <a href="${fileUrl(j, 'preview.mp4')}" target="_blank" style="color:var(--accent)">watch</a>` : '<span class="muted">Render the guide video first (blue button, top right).</span>'}
+    <button class="small" data-v="useLast" title="Use another render by its id">other…</button></div>`;
+  h += `<div class="row"><label>Images</label><input type="file" id="vFiles" accept="image/jpeg,image/png,image/webp" multiple> <span class="muted">${v.images.length}/8</span></div>`;
+  h += '<div class="row" id="vThumbs">' + v.images.map((im, i) => `<span style="position:relative;display:inline-block"><img src="${im.data}" style="height:64px;border-radius:4px;border:1px solid var(--line)" title="${esc(im.name)}"><button class="small" data-v="delImg" data-i="${i}" style="position:absolute;top:0;right:0;padding:0 5px">×</button></span>`).join('') + '</div>';
+  h += `<div class="row"><label>Start</label><select id="vStart" style="max-width:100%">${opts([['seedream', 'Make a start photo from my images + the set (recommended)'], ['first', 'Use my first image as the start photo']], v.start || 'seedream')}</select></div>`;
+  h += `<div class="row"><label>Look</label><textarea id="vLook" rows="2" placeholder="Optional: who they are, clothes, place, light, mood">${esc(v.look || '')}</textarea></div>`;
+  h += `<div class="row"><label>Length</label><input type="number" id="vDur" min="4" max="15" value="${v.dur || Math.max(4, Math.min(15, Math.round(S.recipe.duration || 8)))}"> s <label style="margin-left:10px">Quality</label><select id="vRes">${opts([['768p', '768p'], ['480p', '480p (cheaper)']], v.res || '768p')}</select></div>`;
+  h += `<details ${v.edited ? 'open' : ''}><summary class="muted">Prompts (filled in for you; edit if you like)</summary>
+    <div class="row"><label>Photo</label><textarea id="vPhotoP" rows="4">${esc(v.photoP || '')}</textarea></div>
+    <div class="row"><label>Video</label><textarea id="vVideoP" rows="4">${esc(v.videoP || '')}</textarea></div>
+    <button class="small" data-v="refill">Fill in again</button></details>`;
+  h += `<div class="row"><button class="primary" data-v="make" ${j && v.images.length ? '' : 'disabled'}>Make final video</button><span class="muted" id="vEst">about $${vidEst()}</span></div>`;
+  h += '<div id="vStatus"></div><h3>Videos for this render</h3><div id="vList" class="muted">None yet.</div>';
+  $('pane-video').innerHTML = h;
+  if (j) { vidList(); if (!v.photoP) vidFill(); }
+}
+function vidRead() {
+  const v = S.vid; if (!$('vStart')) return;
+  v.start = $('vStart').value; v.look = $('vLook').value; v.dur = +$('vDur').value; v.res = $('vRes').value;
+  v.photoP = $('vPhotoP').value; v.videoP = $('vVideoP').value;
+}
+async function vidFill() {
+  const v = S.vid; if (!v.job) return; vidRead();
+  try {
+    const d = await apiGet(`/clips/defaults?job=${v.job}&look=${encodeURIComponent(v.look || '')}&n=${Math.max(1, v.images.length)}&start=${v.start || 'seedream'}&resolution=${v.res || '768p'}`);
+    v.photoP = d.photo_prompt; v.videoP = d.video_prompt; v.edited = false;
+    if (!v.dur) v.dur = d.duration;
+    $('vPhotoP').value = v.photoP; $('vVideoP').value = v.videoP; $('vEst').textContent = 'about $' + vidEst();
+  } catch (e) { $('vStatus').innerHTML = `<div class="issue bad">${esc(e.message || e)}</div>`; }
+}
+async function vidList() {
+  try {
+    const l = await apiGet('/clips?job=' + S.vid.job);
+    $('vList').innerHTML = l.length ? l.map(c => `<div class="row"><button class="small" data-v="show" data-c="${c.clip}">${c.status === 'done' ? '▶' : c.status === 'failed' ? '✕' : '…'} ${new Date(c.created * 1000).toLocaleTimeString()}</button> <span>${esc(c.status)}${c.cost_usd != null ? ' · $' + c.cost_usd : ''} · ${c.duration} s ${c.resolution}</span></div>`).join('') : 'None yet.';
+  } catch (e) { $('vList').textContent = String(e.message || e); }
+}
+function shrink(file) {   // to a JPEG of at most 1536 px on the long side, as a data URL
+  return new Promise((res, rej) => {
+    const im = new Image(), url = URL.createObjectURL(file);
+    im.onload = () => { const k = Math.min(1, 1536 / Math.max(im.width, im.height)); const c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.9)); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('could not read ' + file.name)); };
+    im.src = url;
+  });
+}
+async function vidShow(id) {
+  clearTimeout(S.vid.poll); S.vid.clip = id;
+  let st; try { st = await apiGet('/clips/' + id); } catch (e) { $('vStatus').innerHTML = `<div class="issue bad">${esc(e.message || e)}</div>`; return; }
+  if (S.vid.clip !== id) return;
+  const el = $('vStatus'); if (!el) return;
+  if (st.status === 'done') {
+    const has = n => (st.files || []).includes(n);
+    el.innerHTML = `<div class="card"><b>Your video is ready</b>${st.cost_usd != null ? ` <span class="muted">(cost $${st.cost_usd})</span>` : ''}
+      <video src="${fileUrl(id, 'final.mp4')}" controls playsinline style="width:100%;margin-top:6px;border-radius:6px"></video>
+      <div class="row"><a class="primary" href="${fileUrl(id, 'final.mp4')}" download="previz-${id}.mp4" style="background:var(--accent);color:#fff;padding:5px 10px;border-radius:6px;text-decoration:none">Download MP4</a>
+      ${has('start_photo.jpg') ? `<a href="${fileUrl(id, 'start_photo.jpg')}" download="previz-${id}-start.jpg" style="color:var(--accent)">start photo</a>` : ''}</div></div>`;
+    vidList();
+  } else if (st.status === 'failed') {
+    el.innerHTML = `<div class="issue bad">The video failed: ${esc(st.error || 'unknown error')}</div>`; vidList();
+  } else {
+    const mins = Math.max(0, Math.round((Date.now() / 1000 - st.created) / 60));
+    el.innerHTML = `<div class="hint">Working: ${esc(st.stage || st.status)} · ${mins} min so far (usually 3-6 min). You can keep working; this updates by itself.</div>`;
+    S.vid.poll = setTimeout(() => vidShow(id), 5000);
+  }
+}
+$('pane-video').addEventListener('change', async e => {
+  const el = e.target, v = S.vid;
+  if (el.id === 'vFiles') {
+    for (const f of [...el.files].slice(0, 8 - v.images.length)) { try { v.images.push({name: f.name, data: await shrink(f)}); } catch (er) { status(String(er.message || er), 'bad'); } }
+    vidRead(); renderVideo(); if (!v.edited) vidFill(); return;
+  }
+  if (el.id === 'vPhotoP' || el.id === 'vVideoP') { v.edited = true; vidRead(); return; }
+  vidRead(); $('vEst').textContent = 'about $' + vidEst();
+  if (['vStart', 'vLook'].includes(el.id) && !v.edited) vidFill();
+});
+$('pane-video').addEventListener('click', async e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  const act = b.dataset.v, v = S.vid; vidRead();
+  if (act === 'delImg') { v.images.splice(+b.dataset.i, 1); renderVideo(); if (!v.edited) vidFill(); }
+  else if (act === 'refill') vidFill();
+  else if (act === 'show') vidShow(b.dataset.c);
+  else if (act === 'useLast') {
+    const id = await ask('Use another render', {text: 'Paste the render id (shown under the rendered guide video as "job ...").', value: v.job || ''});
+    if (id && /^[a-f0-9]{8,40}$/.test(id.trim())) { v.job = id.trim(); v.photoP = ''; renderVideo(); }
+  } else if (act === 'make') {
+    if (!v.job || !v.images.length) return;
+    const est = vidEst();
+    const ok = await ask('Make the final video?', {input: false, ok: 'Make it',
+      text: `WaveSpeed will charge about $${est} (${v.dur} s at ${v.res}${v.start === 'seedream' ? ' plus the start photo' : ''}). It takes about 3-6 minutes.`});
+    if (!ok) return;
+    try {
+      b.disabled = true;
+      const r = await apiPost('/clips/start', {job: v.job, images: v.images.map(i => ({data: i.data})), start: v.start, look: v.look, duration: v.dur,
+        resolution: v.res, photo_prompt: v.photoP, video_prompt: v.videoP, shot: $('shotName').value || ''});
+      status('Final video started', 'good'); vidShow(r.clip); vidList();
+    } catch (er) { $('vStatus').innerHTML = `<div class="issue bad">${esc(er.message || er)}</div>`; }
+    finally { b.disabled = false; }
+  }
+});
+
 // ------------------------------------------------------------ tabs + boot
 function tab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
@@ -1223,6 +1340,7 @@ function tab(name) {
   if (name === 'notes') renderNotes();
   if (name === 'library') renderLibrary();
   if (name === 'pose') renderPose();
+  if (name === 'video') renderVideo();
   if (S.data) showFrame(S.frame);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
