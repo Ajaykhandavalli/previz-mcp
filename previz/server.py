@@ -20,6 +20,8 @@ GET  /notes/{shot}           frame-exact notes on a shot;  POST /notes/{shot} {"
 POST /notes/{shot}/resolve {"id", "resolved"}
 POST /plan    {"recipe": {...}}   -> checks report (~20 s, no render)
 POST /render  {"recipe": {...}}   -> {"job": id}  (queued, one render at a time)
+POST /director/prompt {instruction, recipe, actor?, t?, history?, problems?, project?} -> OpenRouter request
+POST /director/parse {completion}  -> {say, recipe, problems}  (the n8n proxy does the model call between)
 GET  /jobs/{id}              status, progress, report, file list
 GET  /files/{id}/{name}      a result file
 """
@@ -418,6 +420,45 @@ def scene_data(body: dict):
             return JSONResponse(json.load(open(os.path.join(d, "scene.json"))))
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+
+@app.post("/director/prompt")
+def director_prompt(body: dict):
+    from . import director
+    try:
+        return director.build_request(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/director/parse")
+def director_parse(body: dict):
+    from . import director
+    try:
+        return director.parse(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/director/ask")
+def director_ask(body: dict):
+    """Normally answered by the n8n proxy (it holds the model key). For local tests only, set
+    PREVIZ_DIRECTOR_TEST_URL to an OpenAI-style chat endpoint without auth."""
+    from . import director
+    url = os.environ.get("PREVIZ_DIRECTOR_TEST_URL")
+    if not url:
+        raise HTTPException(501, "The director runs through the n8n Studio proxy (it holds the model key).")
+    import urllib.request
+    try:
+        req = director.build_request(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    r = urllib.request.Request(url, json.dumps(req).encode(), {"Content-Type": "application/json"})
+    comp = json.load(urllib.request.urlopen(r, timeout=180))
+    try:
+        return director.parse({"completion": comp})
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/pose_frames")

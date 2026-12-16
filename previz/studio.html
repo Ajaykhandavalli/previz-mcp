@@ -81,6 +81,12 @@ table.mini input,table.mini select{width:100%}
 .note.res{opacity:.55}
 .note .meta{color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:6px}
 .muted{color:var(--muted)}
+#dLog{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+#dLog .u{align-self:flex-end;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;max-width:92%;white-space:pre-wrap}
+#dLog .a{align-self:flex-start;border-left:3px solid var(--accent);padding:4px 9px;max-width:96%;white-space:pre-wrap}
+#dLog .a.bad{border-left-color:#e5534b}
+#dLog .meta{font-size:11px;color:var(--muted)}
+#dInput{width:100%;box-sizing:border-box;resize:vertical}
 #rendered{position:absolute;inset:0;background:#0f1012;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px}
 #rendered video{max-height:78%;max-width:92%;background:#000}
 pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;font-size:12px}
@@ -106,12 +112,20 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
   <aside id="side">
     <div class="tabs">
       <button data-tab="scene" class="on">Scene</button>
+      <button data-tab="director">Director</button>
       <button data-tab="pose">Pose</button>
       <button data-tab="library">Library</button>
       <button data-tab="notes">Notes</button>
       <button data-tab="recipe">Recipe</button>
     </div>
     <div class="pane on" id="pane-scene"></div>
+    <div class="pane" id="pane-director">
+      <p class="muted">Tell Grok what should happen, by second. It rebuilds the shot and checks it. You can undo any change.</p>
+      <div id="dLog"></div>
+      <textarea id="dInput" rows="5" placeholder="e.g. From 1 s to 3 s Maya waves at the camera. At 3 s she walks to the window and arrives by 7 s. Camera pushes in slowly."></textarea>
+      <div class="row"><button id="dSend" class="primary">Direct</button><button id="dUndo" disabled>Undo last change</button><span class="muted">Ctrl+Enter sends</span></div>
+      <div class="row muted" style="flex-wrap:wrap;gap:4px" id="dIdeas"></div>
+    </div>
     <div class="pane" id="pane-pose"></div>
     <div class="pane" id="pane-library"></div>
     <div class="pane" id="pane-notes"></div>
@@ -1049,6 +1063,62 @@ function tab(name) {
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 function renderAll() { renderSceneForm(); renderPose(); renderNotes(); syncJson(); drawMarkers(); }
+
+// ------------------------------------------------------------ director (Grok through the n8n proxy)
+S.dir = {history: [], undo: [], busy: false};
+const IDEAS = ['From 1 s to 4 s she waves at the camera, then crosses her arms.',
+  'She walks toward the camera for 4 s, stops, and checks her phone.',
+  'Make the camera slowly orbit her for the whole shot.',
+  'At the playhead she looks over her right shoulder, surprised.'];
+$('dIdeas').innerHTML = 'Try: ' + IDEAS.map((t, i) => `<button class="small" data-idea="${i}">${esc(t.split(',')[0])}</button>`).join('');
+$('dIdeas').querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { $('dInput').value = IDEAS[+b.dataset.idea]; $('dInput').focus(); });
+function dSay(cls, html) { const el = document.createElement('div'); el.className = cls; el.innerHTML = html; $('dLog').appendChild(el); el.scrollIntoView({block: 'nearest'}); return el; }
+async function checkScene(recipe) {   // the full scene check; returns a list of problems that stop the scene from building
+  try { await apiPost('/scene_data', {recipe}); return []; } catch (e) { return [String(e.message || e)]; }
+}
+async function direct(instruction) {
+  if (S.dir.busy || !instruction.trim()) return;
+  S.dir.busy = true; $('dSend').disabled = true; $('dSend').textContent = 'Directing…';
+  dSay('u', esc(instruction));
+  const wait = dSay('a meta', 'Grok is working on the shot…');
+  const actor = (S.recipe.actors || [])[S.sel.actor];
+  const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined,
+                history: S.dir.history.slice(-6)};
+  try {
+    let d = await apiPost('/director/ask', {...base, instruction, recipe: S.recipe});
+    let probs = d.recipe ? [...(d.problems || []), ...(d.problems && d.problems.length ? [] : await checkScene(d.recipe))] : [];
+    if (d.recipe && probs.length) {   // one automatic fix round
+      wait.textContent = 'Fixing: ' + probs.join(' · ');
+      d = await apiPost('/director/ask', {...base, recipe: d.recipe, problems: probs,
+        instruction: 'Your last change has the problems listed. Fix them and keep everything else. The request was: ' + instruction});
+      probs = d.recipe ? [...(d.problems || []), ...(d.problems && d.problems.length ? [] : await checkScene(d.recipe))] : [];
+    }
+    wait.remove();
+    const meta = `<div class="meta">${esc(d.model || 'grok')}${d.usage ? ' · ' + (d.usage.total_tokens || '') + ' tokens' : ''}</div>`;
+    S.dir.history.push({role: 'user', content: instruction});
+    if (!d.recipe) { dSay('a', esc(d.say) + meta); S.dir.history.push({role: 'assistant', content: d.say}); return; }
+    if (probs.length) {
+      dSay('a bad', esc(d.say) + '<br><b>Not applied, the scene check failed:</b> ' + esc(probs.join(' · ')) + meta);
+      S.dir.history.push({role: 'assistant', content: d.say + ' (not applied: ' + probs.join('; ') + ')'});
+      return;
+    }
+    S.dir.undo.push(JSON.stringify(S.recipe)); $('dUndo').disabled = false;
+    S.recipe = d.recipe; S.sel = {actor: Math.min(S.sel.actor, S.recipe.actors.length - 1), seg: 0, key: -1};
+    renderAll(); await refresh();
+    dSay('a', esc(d.say) + meta);
+    S.dir.history.push({role: 'assistant', content: d.say});
+    $('dInput').value = '';
+  } catch (e) {
+    wait.remove(); dSay('a bad', 'Could not direct: ' + esc(e.message || e));
+  } finally { S.dir.busy = false; $('dSend').disabled = false; $('dSend').textContent = 'Direct'; }
+}
+$('dSend').onclick = () => direct($('dInput').value);
+$('dInput').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); direct($('dInput').value); } };
+$('dUndo').onclick = () => {
+  const r = S.dir.undo.pop(); if (!r) return;
+  S.recipe = JSON.parse(r); S.sel = {actor: 0, seg: 0, key: -1}; renderAll(); refresh();
+  dSay('a meta', 'Undid the last change.'); $('dUndo').disabled = !S.dir.undo.length;
+};
 async function loadMoves() { S.moves = await apiGet('/moves?limit=1000'); }
 (async () => {
   try {
