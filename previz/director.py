@@ -47,7 +47,9 @@ Rules:
    Only use move, set, pose, gesture, anchor and hand-shape names that appear below. Saved custom moves
    (marked custom) work like built-in ones.
 4. "Walk to X": use a walk move with "face" toward X; it travels in the facing direction about 1.2-1.4 m/s.
-   Put the next move's "at" when she should arrive. Keep actors 0.6 m+ apart and inside the set.
+   Put the next move's "at" when she should arrive. Keep actors inside the set. People can be as close as real
+   people get: about 1 m for talking, 0.5-0.7 m for a handshake or close talk, 0.25-0.35 m between hips for a hug,
+   slow dance, kiss or grapple (face each other). Only bodies passing through each other is an error.
 5. If the action needs more time than "duration", raise duration (max 15) and say so.
 6. Camera requests ("push in", "follow her", "whip pan to the car") go in "camera" (keys or a preset).
 7. Whole-body action is always possible, even with no mocap move for it: jumping, hopping, spinning, flips,

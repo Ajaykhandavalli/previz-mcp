@@ -785,10 +785,11 @@ class Shot:
             for f in np.where(step_len > 9.0 / fps)[0]:
                 add("JUMP", actor_names[i], f / fps)
             for j in range(i + 1, len(actor_names)):
-                hj = self.hips[actor_names[j]]
-                dd = np.linalg.norm(hi_[:, :2] - hj[:, :2], axis=1)
-                for f in np.where(dd < 0.45)[0][::step]:
-                    add("OVERLAP", f"{actor_names[i]} and {actor_names[j]}", f / fps)
+                # people may touch (hug, slow dance, kiss, grapple: hips 0.2-0.35 m apart); only bodies passing
+                # through each other count: the two spines (pelvis to neck) closer than 0.14 m
+                for f in range(0, n, step):
+                    if _spine_gap(self.frames[f][i][0], self.frames[f][j][0]) < 0.14:
+                        add("OVERLAP", f"{actor_names[i]} and {actor_names[j]}", f / fps)
         # reveals: a look change to an actor who was already in frame before the move
         cam_r = self.r["camera"]
         if "keys" in cam_r:
@@ -808,7 +809,7 @@ class Shot:
             "OUT_OF_FRAME": "{w} is not fully in frame while the camera looks at them",
             "HIDDEN": "{w}",
             "FX_FILLS_FRAME": "explosion '{w}' fills most of the frame (move it further away or make it smaller)",
-            "OVERLAP": "{w} are closer than 0.45 m (bodies overlap)",
+            "OVERLAP": "{w} pass through each other (spines closer than 0.14 m; touching and hugging are fine)",
             "JUMP": "{w} jumps more than 9 m/s (bad move join)",
             "NO_REVEAL": "pan reveals nothing: {w}",
         }
@@ -1038,6 +1039,16 @@ class Shot:
         for d in (dd, pd, cd):
             shutil.rmtree(d, ignore_errors=True)
         return dict(room_frame_s=round(fr / fps, 2), bodies=[b.figure for b in self.bodies], files=files)
+
+
+def _spine_gap(a, b):
+    """Closest distance between two people's spines (pelvis centre to neck), sampled."""
+    ia, ib, inn = NAMES.index("r_hip"), NAMES.index("l_hip"), NAMES.index("neck")
+    u = np.linspace(0, 1, 7)[:, None]
+    pa, pb = (a[ia] + a[ib]) / 2, (b[ia] + b[ib]) / 2
+    sa = pa + u * (a[inn] - pa)
+    sb = pb + u * (b[inn] - pb)
+    return float(np.min(np.linalg.norm(sa[:, None] - sb[None], axis=2)))
 
 
 def _fmt(t):

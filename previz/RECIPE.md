@@ -51,7 +51,8 @@ A catalog set lists its objects and marks with `search_sets` (or GET /catalog/se
   `"size": [across, along, thick]` m). Shown only between `from` and `to`. Pair with a hand pose (phone_to_ear_r,
   hand shape cup) so the hand looks like it holds it. Video models follow props in the depth guide well.
 - Custom poses and gestures: see "Custom motion" below.
-- A move shorter than the gap holds its last pose. Keep actors at least 0.6 m apart.
+- A move shorter than the gap holds its last pose. People can stand as close as real people do: about 1 m to talk,
+  0.5-0.7 m for a handshake, 0.25-0.35 m between hips (marks) for a hug, slow dance, kiss or grapple.
 - Moves come from two libraries (search_moves finds both): CMU motion capture (real people, long takes) and
   250 Mesh2Motion clips (mesh2motion.org, CC0: walks, runs, fights, dances, sitting, climbing, swimming,
   weapons, reactions; real finger motion). Mesh2Motion cycles (walks, runs, idles) repeat smoothly when the
@@ -171,7 +172,8 @@ A person can open a shot in Previz Studio, change it, and leave notes pinned to 
 
 ## Checks returned by plan_shot / render_shot
 CAMERA_INSIDE, HIDDEN (subject behind an object while the camera looks at it), OUT_OF_FRAME,
-TOO_CLOSE (object within 0.6 m of the lens), OVERLAP (actors < 0.45 m apart), JUMP (bad move
+TOO_CLOSE (object within 0.6 m of the lens), OVERLAP (two bodies pass through each other: spines < 0.14 m apart;
+touching is fine), JUMP (bad move
 join), FX_FILLS_FRAME, NO_REVEAL (a pan target was already in frame). `ok` is false when any of
 the first six appear. Fix and plan again before rendering. POSE_LIMIT (a custom-motion value was
 clamped or a reach was too far) is a warning only.
