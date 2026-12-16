@@ -179,6 +179,8 @@ def spec(jobs, clip):
     out = {k: st[k] for k in keys}
     out["ai"] = bool(st.get("ai"))
     out["sheet"] = os.path.exists(os.path.join(jobs, st["job"], "sheet.jpg"))
+    out["clay"] = os.path.exists(os.path.join(jobs, st["job"], "clay.mp4"))          # lit clay guide: the prompt AI watches it
+    out["room_clay"] = os.path.exists(os.path.join(jobs, st["job"], "room_clay.png"))
     return out
 
 
@@ -237,6 +239,7 @@ def prompt_request(jobs, clip, body):
     urls = body.get("urls") or {}
     ok = lambda u: isinstance(u, str) and u.startswith("https://")
     parts = [{"type": "text", "text": _shot_text(jobs, st)}]
+    clay = os.path.exists(os.path.join(jobs, st["job"], "clay.mp4"))
     if n < 3:   # try 3 is text only
         for i, u in enumerate([u for u in (urls.get("ref") or []) if ok(u)][:8]):
             parts += [{"type": "text", "text": f"Image {i + 1} (reference from the person):"},
@@ -245,10 +248,15 @@ def prompt_request(jobs, clip, body):
             parts += [{"type": "text", "text": "Last image for Seedream: the grey 3D layout of the set at the first frame, from the shot camera:"},
                       {"type": "image_url", "image_url": {"url": urls["room"]}}]
         if ok(urls.get("sheet")):
-            parts += [{"type": "text", "text": "16 frames of the guide video in time order (top row left to right, then bottom row): "
-                                               "grey depth with a coloured pose skeleton on each person:"},
+            parts += [{"type": "text", "text": "16 frames of the guide video in time order (top row left to right, then bottom row): " +
+                                               ("a lit grey clay render with real body shapes, light and shadow:" if clay else
+                                                "grey depth with a coloured pose skeleton on each person:")},
                       {"type": "image_url", "image_url": {"url": urls["sheet"]}}]
-        if n == 1 and ai["provider"] == "wavespeed" and ok(urls.get("video")):
+        if n == 1 and ai["provider"] == "wavespeed" and ok(urls.get("clay")):
+            parts += [{"type": "text", "text": "The guide video as a lit grey clay render (same camera, bodies and motion as the "
+                                               "depth video that goes to H3 Lite):"},
+                      {"type": "video_url", "video_url": {"url": urls["clay"]}}]
+        elif n == 1 and ai["provider"] == "wavespeed" and ok(urls.get("video")):
             parts += [{"type": "text", "text": "The guide depth video itself (this exact video goes to H3 Lite):"},
                       {"type": "video_url", "video_url": {"url": urls["video"]}}]
     else:

@@ -1230,7 +1230,7 @@ let job = null;
 $('btnRender').onclick = async () => {
   try {
     await ensureSaved();
-    const r = await apiPost('/render', {recipe: S.recipe}); job = r.job; status('Rendering… (about 1-2 minutes)');
+    const r = await apiPost('/render', {recipe: S.recipe}); job = r.job; status('Rendering… (about 2-6 minutes: depth, then the lit clay version)');
     const poll = async () => {
       const st = await apiGet('/jobs/' + job);
       if (st.status === 'done') { showRendered(st); status('Render done', 'good'); }

@@ -64,7 +64,7 @@ app = FastAPI(title="previz", version="0.1.0")
 q = queue.Queue()
 plan_slots = threading.Semaphore(2)
 FILES = {"preview.mp4", "depth.mp4", "pose.mp4", "combo.mp4", "sheet.jpg", "room.png", "room_pose.png", "report.json", "recipe.json",
-         "move_sheet.png", "move.gif", "move.json"}
+         "move_sheet.png", "move.gif", "move.json", "clay.mp4", "first_clay.png", "room_clay.png"}
 
 
 @app.middleware("http")
@@ -208,7 +208,7 @@ def worker():
         try:
             _write(job, status="rendering", started=time.time(), progress=0.0)
             rep, err = _run(recipe, os.path.join(JOBS, job), "render",
-                            on_progress=lambda x: _write(job, progress=round(x, 3)))
+                            on_progress=lambda x: _write(job, progress=round(x, 3)), timeout=2700)   # clay pass makes renders longer
             if err:
                 _write(job, status="failed", error=err, finished=time.time())
             else:

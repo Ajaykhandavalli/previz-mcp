@@ -21,6 +21,7 @@ from .scene import B, _clear, _depth_material, build_set, build_body, pose_body,
 from . import assets, library, rig
 from .sets import SETS
 from . import catalog
+from . import body as figbody
 
 HIP_R, HIP_L = NAMES.index("r_hip"), NAMES.index("l_hip")
 # hand props: shape, size in metres. box size = (across the palm, along the fingers, thickness)
@@ -170,7 +171,7 @@ def normalize(r):
             raise RecipeError(f"actor name '{a['name']}' is taken or reserved")
         names.add(a["name"])
         a["height"] = float(a.get("height", 1.70))
-        if a.get("figure"):                             # the body the viewer draws (it does not change the guide videos)
+        if a.get("figure"):                             # the body Studio draws and the guide videos render
             figs = _figures()
             if a["figure"] not in figs:
                 raise RecipeError(f"unknown figure '{a['figure']}'. Figures: {', '.join(figs)}")
@@ -252,6 +253,14 @@ def normalize(r):
             cam["follow"] = f
     out["camera"] = cam
     out["room_t"] = r.get("room_t")
+    out["guide_body"] = "mannequin" if r.get("guide_body") == "mannequin" else "figure"
+    out["depth"] = "linear" if r.get("depth") == "linear" else "inverse"
+    out["clay"] = r.get("clay", True) is not False
+    for k, lo, hi, dv in (("clay_scale", 25, 100, 50), ("clay_samples", 1, 64, 8), ("depth_samples", 1, 16, 4)):
+        try:
+            out[k] = int(min(hi, max(lo, float(r.get(k, dv)))))
+        except (TypeError, ValueError):
+            raise RecipeError(f"{k} must be a number")
     return out
 
 
@@ -847,10 +856,111 @@ class Shot:
                 return f
         return 0
 
+    def _bodies(self):
+        """Swap the cylinder mannequins for skinned people (Mesh2Motion figures) in the rendered guide."""
+        self.bodies = []
+        if self.r.get("guide_body", "figure") == "mannequin":
+            return
+        mat = bpy.data.materials.get("depth")
+        for i, (a, spec) in enumerate(zip(self.actors, self.r["actors"])):
+            try:
+                bd = figbody.Body(figbody.figure_for(spec, i), spec["height"], f"actor_{a.name}_", mat)
+            except Exception as e:      # a body that fails to load falls back to the mannequin
+                self.removed.append(f"{a.name}: body ({str(e)[:80]})")
+                continue
+            for f in range(self.n):
+                b_, h_, hc_ = self.frames[f][i]
+                bd.pose(b_, h_, hc_, f, B)
+            objs, torso, head, neck, hands = self.parts[i]
+            for o in [v[0] for v in objs.values()] + torso + [head, neck] + hands:
+                o.hide_render = True
+            self.bodies.append(bd)
+
+    def _clay(self, out, progress=None):
+        """A lit grey-clay version of the guide (same camera): shape, light and contact for the AI, no colours."""
+        sc = bpy.context.scene
+        W, H, n, fps = self.W, self.H, self.n, self.fps
+        clay = bpy.data.materials.new("clay"); clay.use_nodes = True
+        bsdf = clay.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Base Color"].default_value = (0.62, 0.62, 0.6, 1)
+        bsdf.inputs["Roughness"].default_value = 0.75
+        vl = sc.view_layers[0]; vl.material_override = clay
+        w = sc.world; w.use_nodes = True
+        bg = w.node_tree.nodes.get("Background")
+        bg.inputs["Color"].default_value = (0.42, 0.45, 0.5, 1); bg.inputs["Strength"].default_value = 0.35
+        sun = bpy.data.objects.new("clay_sun", bpy.data.lights.new("clay_sun", "SUN"))
+        sun.data.energy = 3.2; sun.data.angle = 0.18
+        sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(35))
+        sc.collection.objects.link(sun)
+        samples, den = sc.cycles.samples, sc.cycles.use_denoising
+        sc.cycles.samples = int(self.r.get("clay_samples", 8))
+        pct = sc.render.resolution_percentage
+        sc.render.resolution_percentage = int(self.r.get("clay_scale", 50))     # half size: about 4x faster, plenty for the AI
+        try:
+            sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
+        except Exception:
+            sc.cycles.use_denoising = False
+        sc.view_settings.view_transform = "AgX"
+        kd = os.path.join(out, "clay_frames"); shutil.rmtree(kd, ignore_errors=True); os.makedirs(kd)
+        for f in range(n):
+            sc.frame_set(f)
+            sc.render.filepath = os.path.join(kd, f"{f:04d}.png")
+            bpy.ops.render.render(write_still=True)
+            if progress and f % 12 == 0:
+                progress(0.5 + 0.45 * f / n)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(kd, "%04d.png"),
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-r", str(fps),
+                        os.path.join(out, "clay.mp4")], check=True)
+        fr = self._room_frame()
+        shutil.copy(os.path.join(kd, f"{fr:04d}.png"), os.path.join(out, "first_clay.png"))
+        shutil.rmtree(kd, ignore_errors=True)
+        # the preview and contact sheet show the clay version (easier to read for people and for the prompt AI)
+        hw, hh = (W // 2) // 2 * 2, (H // 2) // 2 * 2
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", os.path.join(out, "depth.mp4"), "-i", os.path.join(out, "clay.mp4"),
+                        "-filter_complex", f"[0]scale={hw}:{hh}[a];[1]scale={hw}:{hh}[b];[a][b]hstack",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "22", os.path.join(out, "preview.mp4")], check=True)
+        step = max(1, n // 16)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", os.path.join(out, "clay.mp4"),
+                        "-vf", f"select='not(mod(n\\,{step}))',scale=180:-2,tile=8x2", "-frames:v", "1", "-q:v", "4",
+                        os.path.join(out, "sheet.jpg")], check=True)
+        sc.render.resolution_percentage = pct
+        return sun, samples, den
+
+    def _depth_range(self):
+        """Inverse depth (like Depth Anything), scaled to this shot: the people get most of the grey levels,
+        so faces, arms and clothes show relief instead of one flat white shape."""
+        if self.r.get("depth", "inverse") != "inverse":
+            return
+        sc = bpy.context.scene
+        cam = self.cam
+        near = 1e9
+        for f in range(0, self.n, max(1, self.n // 24)):
+            sc.frame_set(f)
+            cp = cam.matrix_world.translation
+            for fr in self.frames[f]:
+                for p in fr[0]:
+                    near = min(near, (B(p) - cp).length)
+        far = float(self.r["far"])
+        near = max(0.3, min(near - 0.6, far * 0.5)) if near < 1e8 else 1.5
+        m = bpy.data.materials.get("depth"); nt = m.node_tree
+        cam_n = next(x for x in nt.nodes if x.type == "CAMERA")
+        mr = next(x for x in nt.nodes if x.type == "MAP_RANGE")
+        inv = nt.nodes.new("ShaderNodeMath"); inv.operation = "DIVIDE"; inv.inputs[0].default_value = 1.0
+        nt.links.new(cam_n.outputs["View Z Depth"], inv.inputs[1])
+        nt.links.new(inv.outputs[0], mr.inputs["Value"])
+        mr.inputs["From Min"].default_value = 1.0 / far
+        mr.inputs["From Max"].default_value = 1.0 / near
+        mr.inputs["To Min"].default_value = 0.0
+        mr.inputs["To Max"].default_value = 1.0
+        self.depth_near = round(near, 2)
+
     def render(self, out, progress=None):
         sc = bpy.context.scene
         cam, W, H, n, fps = self.cam, self.W, self.H, self.n, self.fps
         os.makedirs(out, exist_ok=True)
+        self._bodies()
+        self._depth_range()
+        sc.cycles.samples = int(self.r.get("depth_samples", 4))      # a few samples: smooth (anti-aliased) edges
         dd, pd, cd = (os.path.join(out, s) for s in ("depth_frames", "pose_frames", "combo_frames"))
         for d in (dd, pd, cd):
             shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
@@ -884,7 +994,7 @@ class Shot:
             combo = dep.copy(); combo.paste(img, (0, 0), mask)
             combo.save(os.path.join(cd, f"{f:04d}.png"))
             if progress and f % 12 == 0:
-                progress(f / n)
+                progress((0.5 if self.r.get("clay", True) else 1.0) * f / n)
         for name, d in (("depth", dd), ("pose", pd), ("combo", cd)):
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(d, "%04d.png"),
                             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-r", str(fps),
@@ -899,17 +1009,32 @@ class Shot:
                         os.path.join(out, "sheet.jpg")], check=True)
         fr = self._room_frame()
         shutil.copy(os.path.join(pd, f"{fr:04d}.png"), os.path.join(out, "room_pose.png"))
+        files = ["preview.mp4", "depth.mp4", "pose.mp4", "combo.mp4", "sheet.jpg", "room.png", "room_pose.png"]
+        if self.r.get("clay", True):
+            self._clay(out, progress)
+            files += ["clay.mp4", "first_clay.png"]
         for pa in self.parts:
             objs, torso, head, neck, hands = pa
             for o in [v[0] for v in objs.values()] + torso + [head, neck] + hands:
                 o.hide_render = True
+        for bd in self.bodies:
+            bd.hide(True)
         sc.frame_set(fr)
+        if self.r.get("clay", True):            # the empty room, lit: the layout for the start photo
+            sc.render.filepath = os.path.join(out, "room_clay.png")
+            bpy.ops.render.render(write_still=True)
+            files.append("room_clay.png")
+            sc.view_layers[0].material_override = None
+            sc.view_settings.view_transform = "Standard"
+            sc.cycles.samples = int(self.r.get("depth_samples", 4)); sc.cycles.use_denoising = False
+            sc.world.use_nodes = False
+            for o in [o for o in bpy.data.objects if o.name == "clay_sun"]:
+                o.hide_render = True
         sc.render.filepath = os.path.join(out, "room.png")
         bpy.ops.render.render(write_still=True)
         for d in (dd, pd, cd):
             shutil.rmtree(d, ignore_errors=True)
-        return dict(room_frame_s=round(fr / fps, 2),
-                    files=["preview.mp4", "depth.mp4", "pose.mp4", "combo.mp4", "sheet.jpg", "room.png", "room_pose.png"])
+        return dict(room_frame_s=round(fr / fps, 2), bodies=[b.figure for b in self.bodies], files=files)
 
 
 def _fmt(t):

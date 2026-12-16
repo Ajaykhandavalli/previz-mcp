@@ -177,7 +177,16 @@ the first six appear. Fix and plan again before rendering. POSE_LIMIT (a custom-
 clamped or a reach was too far) is a warning only.
 
 ## Using the output with H3 Lite (WaveSpeed)
-depth.mp4 = reference video. room.png = layout for the start photo (Seedream edit with character
-refs + room.png). Send H3 Lite only ONE start photo plus depth.mp4; extra face photos get flagged.
+depth.mp4 = reference video. room_clay.png (lit grey clay, older renders: room.png = depth) = layout for the
+start photo (Seedream edit with character refs + that image). Send H3 Lite only ONE start photo plus depth.mp4;
+extra face photos get flagged. clay.mp4 / first_clay.png = the same shot as a lit grey clay render (real body
+shapes, light, shadows): show it to a vision model that writes the prompts, or to a person checking the shot.
+
+Guide quality options (top level of the recipe, all optional):
+- `guide_body`: "figure" (default: each person is a skinned low-poly body, their `figure` or a default one, so
+  the depth shows head, hair, clothes, hands and feet) or "mannequin" (the old cylinder figure).
+- `depth`: "inverse" (default: near things get more grey levels, like Depth Anything) or "linear".
+- `clay`: true (default) renders clay.mp4 at `clay_scale` 50 (% of the frame size) with `clay_samples` 8.
+  false skips it (renders about 4x faster). `depth_samples` (default 4) smooths the depth edges.
 Prompt: plan_shot and get_shot return `video_prompt`, written from the recipe (lens, camera move, each person's
 actions with times, props). Use it as the H3 Lite prompt and add the look (outfit, light, mood) at the end.
