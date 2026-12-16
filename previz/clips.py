@@ -272,6 +272,8 @@ def prompt_answer(jobs, clip, body):
     st = _read(d)
     ai = st.get("ai") or {}
     err = None
+    if st.get("prompts_done"):
+        return {"done": True, "ok": True, "error": None, "photo_prompt": st["photo_prompt"], "video_prompt": st["video_prompt"]}
     try:
         comp = body.get("completion") or {}
         if isinstance(comp, str):

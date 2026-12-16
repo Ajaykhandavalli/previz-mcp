@@ -937,8 +937,17 @@ def describe(shot):
     side = float((f0[0] * d[1] - f0[1] * d[0]) / max(1e-6, np.linalg.norm(f0)))
     rise = float(d[2])
     bits = []
-    if abs(along) > 0.3:
-        bits.append(("slow push-in" if along > 0 else "slow pull-back") + f" of about {abs(along):.1f} m")
+    # distance to the nearest person matters more than world travel (a camera following her backward still closes in)
+    fr = list(range(0, n, max(1, fps // 4)))
+    near = lambda k: min((float(np.linalg.norm(pos[k][:2] - h[fr[k]][:2])) for h in shot.hips.values()), default=None)
+    d0, d1 = near(0), near(len(fr) - 1)
+    closer = (d0 - d1) if d0 is not None else 0.0
+    if abs(closer) > 0.3:
+        bits.append(("pushes in closer to the people" if closer > 0 else "pulls back from the people") + f" (about {abs(closer):.1f} m)")
+        if abs(along) > 0.3 and (along > 0) != (closer > 0):
+            bits.append(f"while travelling {'forward' if along > 0 else 'backward'} {abs(along):.1f} m with them")
+    elif abs(along) > 0.3:
+        bits.append(("slow push-in" if along > 0 else "slow pull-back") + f" of about {abs(along):.1f} m" + (", keeping the same distance to the people" if d0 is not None else ""))
     if abs(side) > 0.4:
         bits.append(f"trucks {abs(side):.1f} m to the {'left' if side > 0 else 'right'}")
     if abs(pan) > 12:
