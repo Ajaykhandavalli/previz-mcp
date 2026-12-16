@@ -83,7 +83,7 @@ def get(name):
         return None
     base = dict(MOVES[d["base"]])
     base.update(custom=True, base=d["base"], layers=d.get("layers", []), desc=d.get("desc", ""), tags=d.get("tags", ""))
-    for k in ("speed", "loop", "duration", "skip"):
+    for k in ("speed", "loop", "reverse", "duration", "skip"):
         if k in d:
             base[k] = d[k]
     if "skip" in d:
@@ -111,7 +111,7 @@ def save_custom(d):
     if base not in MOVES:
         raise ValueError(f"base must be a built-in move (e.g. stand). Unknown: {base}")
     rig.expand(d.get("layers", []))       # raises on bad keys
-    keep = {k: d[k] for k in ("name", "base", "layers", "desc", "tags", "speed", "loop", "duration", "skip") if k in d}
+    keep = {k: d[k] for k in ("name", "base", "layers", "desc", "tags", "speed", "loop", "reverse", "duration", "skip") if k in d}
     if isinstance(keep.get("tags"), (list, tuple)):
         keep["tags"] = " ".join(str(x) for x in keep["tags"])
     keep["base"] = base

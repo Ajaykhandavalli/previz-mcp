@@ -2,7 +2,7 @@
 walks to the window") and an LLM rewrites the shot recipe.
 
 The service never holds an API key. The n8n proxy does the model call:
-  1. POST /director/prompt  {instruction, recipe, actor?, t?, history?, problems?, project?, provider?}
+  1. POST /director/prompt  {instruction, recipe, actor?, t?, history?, problems?, project?, provider?, model?}
      -> {"provider": "wavespeed" | "openrouter", "request": OpenAI-style chat body}
   2. n8n sends the request to that service (WaveSpeed LLM or OpenRouter) with its own stored credential
   3. POST /director/parse   {completion, request}  -> {say, recipe, problems}
@@ -25,6 +25,7 @@ PROVIDER = os.environ.get("PREVIZ_DIRECTOR_PROVIDER", "wavespeed")
 EFFORT = os.environ.get("PREVIZ_DIRECTOR_EFFORT", "low")   # thinking effort: low is ~10x cheaper and faster
 MAX_INSTRUCTION = 4000
 MAX_HISTORY = 6
+MODEL_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{1,120}$")   # any model id the chosen service offers
 
 RULES = """You are the scene assistant inside Previz Studio, a grey-box previz tool. A director tells you in
 plain words what should happen in the shot, often by time ("from second 1 to 5 she waves, then walks to the
@@ -49,10 +50,16 @@ Rules:
    Put the next move's "at" when she should arrive. Keep actors 0.6 m+ apart and inside the set.
 5. If the action needs more time than "duration", raise duration (max 15) and say so.
 6. Camera requests ("push in", "follow her", "whip pan to the car") go in "camera" (keys or a preset).
-7. If the request is unclear, make the most likely choice and say what you assumed. If it cannot be done with
-   these tools, keep the recipe unchanged and say why in "say".
-8. Content is brand-safe for social media and film: no sexual or suggestive poses or contact, no nudity, no
-   graphic violence against a person. If asked, keep the recipe unchanged and say you can't do that.
+7. Whole-body action is always possible, even with no mocap move for it: jumping, hopping, spinning, flips,
+   cartwheels, falling, lying down, getting up, kneeling, sitting on the floor, being lifted, floating, flying,
+   walking backward. Use the gestures and poses below (jump, hop, spin, fall_back, fall_forward, lie_down,
+   get_up, kneel_down, sit_down_floor, stumble, cartwheel, backflip; poses lying_back, lying_front,
+   lying_side, kneel, kneel_one, sit_floor, airborne, upside_down), the "root" control (moves and tips the
+   whole body: up, forward, left, turn, pitch, roll, pivot), and "reverse": true on any move to play it
+   backwards (a walk becomes a backward walk). Combine and key them freely. Never refuse a motion because the
+   library lacks it: build it from keys.
+8. If the request is unclear, make the most likely choice and say what you assumed. Only if something truly
+   cannot be shown with these tools, do the closest version and say what differs.
 9. If "problems" from the last check are given, fix them first and say what you fixed.
 """
 
@@ -132,7 +139,10 @@ def build_request(body):
     msgs.append({"role": "user", "content": json.dumps(ctx) + "\n\nDirector: " + instr})
     effort = body.get("effort") if body.get("effort") in ("low", "medium", "high") else EFFORT
     provider = body.get("provider") if body.get("provider") in PROVIDERS else PROVIDER
-    req = {"model": PROVIDERS[provider]["model"], "messages": msgs, "temperature": 0.3,
+    model = str(body.get("model") or "").strip() or PROVIDERS[provider]["model"]
+    if not MODEL_OK.match(model):
+        raise ValueError("model must be a model id such as minimax/minimax-m4 or x-ai/grok-4.7")
+    req = {"model": model, "messages": msgs, "temperature": 0.3,
            "response_format": {"type": "json_object"}}
     if provider == "openrouter":
         req["reasoning"] = {"effort": effort}

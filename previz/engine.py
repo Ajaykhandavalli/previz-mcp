@@ -235,7 +235,10 @@ class Actor:
             rg = rig.Rig(keys, fix=meta.get("fix"))
             seg = dict(at=m["at"], turn=float(m["turn"]), c=clip, Rs=Rs, anchor=None, yaw=None,
                        speed=float(m.get("speed", meta.get("speed", 1.0))), loop=bool(m.get("loop", meta.get("loop", False))),
-                       rig=rg if rg.active() else None)
+                       rig=rg if rg.active() else None, reverse=bool(m.get("reverse", meta.get("reverse", False))))
+            if seg["reverse"]:      # the backward play starts at the clip's end: measure travel from there
+                h0 = _hip(clip.points(clip.duration - 0.01)[0] @ Rs.T)
+                seg["h0"] = np.array([h0[0], 0.0, h0[2]])
             self.rigs.append((m["move"], rg))
             if j > 0:
                 anchor = self._seg_world(self.segs[-1], m["at"], yaw_override=self.segs[-1]["yaw"])[4]
@@ -268,15 +271,19 @@ class Actor:
         if s["loop"] and tl > d:
             k, r = divmod(tl, d)
             tl = r if int(k) % 2 == 0 else d - r            # ping-pong, so there is no jump
-        body, hands, head_c, hR = c.points(min(tl, d))
+        tl = min(tl, d)
+        if s.get("reverse"):
+            tl = d - tl                                     # played backwards: a walk becomes a backward walk
+        body, hands, head_c, hR = c.points(tl)
         if s["rig"] is not None:
             body, hands, head_c, hR = s["rig"].apply(lt, body, hands, head_c, hR)
         Rs = s["Rs"]
         body, hands, head_c, hR = body @ Rs.T, hands.reshape(-1, 3) @ Rs.T, head_c @ Rs.T, Rs @ hR
-        hl = _hip(body); hl = np.array([hl[0], 0.0, hl[2]])
+        hl = _hip(body); hl = np.array([hl[0], 0.0, hl[2]]) - s.get("h0", 0.0)
         Rp = _rot("Y", s["yaw"])
         hw = s["anchor"] + Rp @ hl
         R = _rot("Y", self._yaw(t) if yaw_override is None else yaw_override)
+        hl = hl + s.get("h0", 0.0)
         f = lambda p: (p - hl) @ R.T + hw
         return f(body), f(hands).reshape(2, 21, 3), f(head_c), R @ hR, hw
 
@@ -883,6 +890,8 @@ def describe(shot):
             end = mv[j + 1]["at"] if j + 1 < len(mv) else shot.dur
             meta = library.get(m["move"]) or {}
             what = (meta.get("desc") or m["move"].replace("_", " ")).split(" (")[0].rstrip(".")
+            if m.get("reverse", meta.get("reverse")):
+                what += ", played backwards (moving backward)"
             if m.get("layers"):
                 ev, last = [], None
                 for k in m["layers"]:

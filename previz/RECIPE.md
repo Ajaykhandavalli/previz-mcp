@@ -91,8 +91,30 @@ Any move entry can carry `"layers"`: keyed pose controls on top of the motion ca
   follow a smooth curve through all their keys, and a foot moved along the floor lifts in a small step. `w` 0-1 blends the key's
   arm/leg/hand controls with the mocap; `w: 0` hands a limb back to the mocap.
 - `pose` fills in a named pose; `gesture` inserts a timed macro (wave_r, nod_yes, shake_no,
-  look_around, clap, shrug).
-- Also per move: `speed` (0.25-4) and `loop` (ping-pong the mocap instead of holding the last frame).
+  look_around, clap, shrug, and the whole-body ones below).
+- Also per move: `speed` (0.25-4), `loop` (ping-pong the mocap instead of holding the last frame) and
+  `reverse` (play the mocap backwards: a walk becomes a backward walk, still facing the same way).
+
+### Whole-body motion (no mocap needed)
+`root` {up, forward, left, turn, pitch, roll, pivot} moves and tips the whole body after everything else:
+`up` lifts her off the floor (m), `forward`/`left` slide her (m), `turn` spins her to her left (deg, 360 = one
+turn), `pitch` tips her about the floor point under her pelvis (+ forward, 90 = face down; - back),
+`roll` tips her onto her left side (+), `pivot` raises the turning point (0.95 = her hips, for flips). Tipped
+over, she rests on the floor surface by herself. A key that leaves a root value out counts it as 0, so repeat
+root values on later keys to stay down.
+- Gestures: `jump`, `hop`, `spin`, `fall_back`, `fall_forward`, `stumble`, `lie_down`, `get_up`,
+  `kneel_down`, `sit_down_floor`, `cartwheel`, `backflip`.
+- Poses: `lying_back`, `lying_front`, `lying_side`, `kneel`, `kneel_one`, `sit_floor`, `airborne`, `upside_down`.
+- Falls and lie_down end lying down; add the matching pose key after them (e.g. `{"t": 5, "pose": "lying_back"}`)
+  to stay down, and `get_up` to stand again.
+```json
+{"move": "casual_walk", "reverse": true, "face": "camera", "duration": 2.5},
+{"move": "stand", "at": 2.5, "layers": [{"t": 0.2, "gesture": "jump"}, {"t": 1.8, "gesture": "spin"},
+  {"t": 3.2, "gesture": "fall_back"}, {"t": 4.9, "pose": "lying_back"}]},
+{"move": "stand", "at": 1, "layers": [{"t": 0, "root": {"up": 0}}, {"t": 1.5, "root": {"up": 1.2, "turn": 90}},
+  {"t": 3, "root": {"up": 1.2, "turn": 90, "pitch": 70}}]}
+```
+(The last one: she floats up 1.2 m, turns, and tips forward into a flying pose.)
 - Check it first with `preview_move` (stick figure sheet + GIF + a text report of where each hand
   is, in a second, no Blender). Then `save_move` {name, base, layers, desc, tags} makes it a named
   move that `search_moves` finds and any recipe can use; extra `layers` in a recipe still apply.

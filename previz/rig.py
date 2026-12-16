@@ -7,6 +7,12 @@ A key sets any of these controls (all optional). Missing controls stay as the mo
   head    {"nod": deg down (+) / up (-), "tilt": deg to her left (+), "turn": deg to her left (+)}
   hips    {"down": m, "forward": m, "left": m}          feet stay planted (crouch, sit, lunge)
   shoulders {"up": m}                                    shrug
+  root    {"up": m, "forward": m, "left": m, "turn": deg, "pitch": deg, "roll": deg}  the WHOLE body, applied last:
+          up lifts her off the floor (jumps, being lifted), forward/left slide her, turn spins her to her left (+),
+          pitch tips her about the floor point under her pelvis: + falls forward (90 = face down),
+          - falls back (-90 = lying on her back), roll + tips her onto her left side (90 = lying on it).
+          "pivot": m, height of the turning point above the floor (default 0 = the floor, for falls; 0.95 = her hips,
+          for flips and cartwheels). When she is tipped over she rests on the floor surface by herself (no need to add up).
   arm_l / arm_r  angles {"side": deg out from the body (90 = level), "front": deg forward (90 = level,
                           180 = straight up), "elbow": deg bend (0 = straight),
                           "twist": deg the forearm turns from bending forward (0) to bending up (90), e.g. a wave}
@@ -20,7 +26,8 @@ A key sets any of these controls (all optional). Missing controls stay as the mo
   w        weight 0-1 of this key's arm/leg/hand controls against the motion capture (default 1)
   pose     a named pose from POSES (its controls fill in what the key does not set)
 
-Values ease smoothly from key to key and hold after the last key. Hand and foot positions follow a smooth
+A control a key leaves out counts as 0 (upright, standing) for that key, so repeat root values on later keys to stay
+down. Values ease smoothly from key to key and hold after the last key. Hand and foot positions follow a smooth
 curve through all their keys (no stop at each key; it slows only where it holds still or at the first and
 last key), and a foot that moves along the floor between two keys lifts in a small step. Before a control's first key the
 motion capture plays, and the control eases in over the 0.5 s before that key (a key at t=0 is there
@@ -39,14 +46,17 @@ FACE_IDX = [I[n] for n in ("nose", "r_eye", "l_eye", "r_ear", "l_ear")]
 UPPER = [I[n] for n in ("neck", "r_shoulder", "r_elbow", "r_wrist", "l_shoulder", "l_elbow", "l_wrist")] + FACE_IDX
 
 LEAD_IN = 0.5
+CONTROLS = ("root", "torso", "head", "hips", "shoulders", "arm_l", "arm_r", "leg_l", "leg_r", "hand_l", "hand_r")
 
-LIMITS = {
-    ("torso", "bend"): (-30, 90), ("torso", "side"): (-40, 40), ("torso", "turn"): (-75, 75),
-    ("head", "nod"): (-50, 65), ("head", "tilt"): (-40, 40), ("head", "turn"): (-85, 85),
-    ("hips", "down"): (-0.05, 0.7), ("hips", "forward"): (-0.45, 0.45), ("hips", "left"): (-0.3, 0.3),
-    ("shoulders", "up"): (-0.03, 0.08),
-    ("arm", "side"): (-20, 180), ("arm", "twist"): (-90, 120), ("arm", "front"): (-60, 185), ("arm", "elbow"): (0, 150),
-    ("leg", "lift"): (0, 0.9), ("leg", "forward"): (-0.8, 0.9), ("leg", "out"): (-0.3, 0.6),
+LIMITS = {   # wide on purpose: anything a body (or a stunt) can do. Values outside are clamped with a warning.
+    ("torso", "bend"): (-120, 160), ("torso", "side"): (-90, 90), ("torso", "turn"): (-180, 180),
+    ("head", "nod"): (-90, 100), ("head", "tilt"): (-80, 80), ("head", "turn"): (-150, 150),
+    ("hips", "down"): (-0.3, 1.0), ("hips", "forward"): (-1.0, 1.0), ("hips", "left"): (-1.0, 1.0),
+    ("shoulders", "up"): (-0.15, 0.2),
+    ("arm", "side"): (-90, 200), ("arm", "twist"): (-180, 180), ("arm", "front"): (-120, 230), ("arm", "elbow"): (-10, 170),
+    ("leg", "lift"): (-0.1, 1.8), ("leg", "forward"): (-1.6, 1.6), ("leg", "out"): (-0.8, 1.4),
+    ("root", "up"): (-2.0, 6.0), ("root", "forward"): (-10.0, 10.0), ("root", "left"): (-10.0, 10.0),
+    ("root", "turn"): (-1440, 1440), ("root", "pitch"): (-1080, 1080), ("root", "roll"): (-1080, 1080), ("root", "pivot"): (0.0, 2.0),
 }
 SHAPES = {   # curl multipliers: thumb, index, middle, ring, pinky  (1 = relaxed)
     "relaxed": (1, 1, 1, 1, 1), "open": (0.1, 0.05, 0.05, 0.05, 0.05), "fist": (2.0, 3.4, 3.4, 3.4, 3.4),
@@ -110,6 +120,133 @@ GESTURES = {   # keyed macros: list of (time offset s, controls)
     "shrug": dict(desc="Quick shrug (1.2 s)", keys=[(0.0, dict()), (0.4, dict(pose="shrug")), (0.8, dict(pose="shrug")),
                   (1.2, dict(pose="neutral", w=0.0))]),
 }
+
+
+# ---------------------------------------------------------------- whole-body poses and moves (root control)
+_NEUTRAL_ARMS = dict(arm_l=dict(side=8, front=4, elbow=10), arm_r=dict(side=8, front=4, elbow=10))
+_UP = dict(root=dict(up=0, forward=0, left=0, turn=0, pitch=0, roll=0), hips=dict(down=0, forward=0), torso=dict(bend=0, side=0))
+_LIE_BACK = dict(root=dict(pitch=0, forward=0), hips=dict(down=0.86, forward=-0.1), torso=dict(bend=-88, side=0), head=dict(nod=-12),
+                 leg_l=dict(at=[0.86, 0.1, 0.05]), leg_r=dict(at=[0.86, -0.1, 0.05]),
+                 arm_l=dict(side=30, front=0, elbow=10), arm_r=dict(side=30, front=0, elbow=10))
+_SIT_FLOOR = dict(root=dict(pitch=0, forward=0), hips=dict(down=0.8, forward=-0.15), torso=dict(bend=12, side=0),
+                  leg_l=dict(at=[0.55, 0.12, 0.05]), leg_r=dict(at=[0.55, -0.12, 0.05]),
+                  arm_l=dict(side=25, front=-25, elbow=15), arm_r=dict(side=25, front=-25, elbow=15))
+_KNEEL = dict(hips=dict(down=0.42, forward=0), torso=dict(bend=0, side=0),
+              leg_l=dict(at=[-0.42, 0.11, 0.04]), leg_r=dict(at=[-0.42, -0.11, 0.04]))
+POSES.update({
+    "lying_back": dict(desc="Lying flat on her back, face up (hips where she stood, head about 0.9 m behind)", **_LIE_BACK),
+    "lying_front": dict(desc="Lying face down, head up a little, arms forward", root=dict(pitch=90, forward=-0.45),
+                        head=dict(nod=-35), arm_l=dict(side=35, front=150, elbow=40), arm_r=dict(side=35, front=150, elbow=40)),
+    "lying_side": dict(desc="Lying on her left side, knees a little bent", root=dict(roll=90, left=-0.1), hips=dict(down=0.12),
+                       arm_l=dict(side=10, front=90, elbow=60), arm_r=dict(side=10, front=20, elbow=30)),
+    "kneel": dict(desc="Kneeling on both knees, upright", **_KNEEL),
+    "kneel_one": dict(desc="On one knee (right knee down, left foot forward)", hips=dict(down=0.4),
+                      leg_r=dict(at=[-0.4, -0.11, 0.04]), leg_l=dict(at=[0.4, 0.13, 0.0])),
+    "sit_floor": dict(desc="Sitting on the floor, legs out in front, hands behind for support", **_SIT_FLOOR),
+    "airborne": dict(desc="In the air mid-jump, 0.5 m up, knees tucked, arms up", root=dict(up=0.5),
+                     leg_l=dict(lift=0.25, forward=0.05), leg_r=dict(lift=0.25, forward=0.05),
+                     arm_l=dict(side=30, front=150, elbow=20), arm_r=dict(side=30, front=150, elbow=20)),
+    "upside_down": dict(desc="Upside down, hands on the floor (handstand)", root=dict(pitch=180, pivot=0.95, up=0.25),
+                        arm_l=dict(side=15, front=175, elbow=5), arm_r=dict(side=15, front=175, elbow=5)),
+})
+
+
+def _keys(*ks):
+    return [(t, dict(c)) for t, c in ks]
+
+
+def _merge(*ds):
+    out = {}
+    for d in ds:
+        for k, v in d.items():
+            out[k] = dict(v) if isinstance(v, dict) else v
+    return out
+
+
+_lie_down = _keys(
+    (0.0, _merge(_UP, _NEUTRAL_ARMS, dict(leg_l=dict(lift=0), leg_r=dict(lift=0)))),
+    (0.9, _merge(_SIT_FLOOR, dict(hips=dict(down=0.55, forward=-0.1), torso=dict(bend=30, side=0),
+                                  leg_l=dict(at=[0.2, 0.12, 0.05]), leg_r=dict(at=[0.2, -0.12, 0.05])))),
+    (1.6, _merge(_SIT_FLOOR, dict(torso=dict(bend=-30, side=0), arm_l=dict(side=35, front=-35, elbow=30),
+                                  arm_r=dict(side=35, front=-35, elbow=30)))),
+    (2.4, dict(_LIE_BACK)),
+)
+GESTURES.update({
+    "jump": dict(desc="Jumps straight up about 0.5 m and lands (1.4 s)", keys=_keys(
+        (0.0, dict(root=dict(up=0), hips=dict(down=0), torso=dict(bend=0), **_NEUTRAL_ARMS)),
+        (0.35, dict(root=dict(up=0), hips=dict(down=0.24, forward=-0.05), torso=dict(bend=25),
+                    arm_l=dict(side=12, front=-45, elbow=15), arm_r=dict(side=12, front=-45, elbow=15))),
+        (0.62, dict(root=dict(up=0.5), hips=dict(down=0), torso=dict(bend=-4), leg_l=dict(lift=0.15), leg_r=dict(lift=0.15),
+                    arm_l=dict(side=25, front=160, elbow=10), arm_r=dict(side=25, front=160, elbow=10))),
+        (0.88, dict(root=dict(up=0), hips=dict(down=0.22), torso=dict(bend=18), leg_l=dict(lift=0), leg_r=dict(lift=0),
+                    arm_l=dict(side=20, front=50, elbow=25), arm_r=dict(side=20, front=50, elbow=25))),
+        (1.4, dict(root=dict(up=0), hips=dict(down=0), torso=dict(bend=0), leg_l=dict(lift=0), leg_r=dict(lift=0), w=0.0,
+                   **_NEUTRAL_ARMS)))),
+    "hop": dict(desc="A small happy hop, 0.2 m (0.8 s)", keys=_keys(
+        (0.0, dict(root=dict(up=0), hips=dict(down=0))), (0.18, dict(root=dict(up=0), hips=dict(down=0.1))),
+        (0.38, dict(root=dict(up=0.2), hips=dict(down=0))), (0.58, dict(root=dict(up=0), hips=dict(down=0.08))),
+        (0.8, dict(root=dict(up=0), hips=dict(down=0))))),
+    "spin": dict(desc="Spins once to her left on the spot (1.0 s)", keys=_keys(
+        (0.0, dict(root=dict(turn=0))), (1.0, dict(root=dict(turn=360))), (1.0005, dict(root=dict(turn=0))))),
+    "fall_back": dict(desc="Falls backward: sits down hard and ends lying on her back (1.6 s; add pose lying_back after to stay down)",
+                      keys=_keys(
+        (0.0, _merge(_UP, _NEUTRAL_ARMS, dict(leg_l=dict(lift=0), leg_r=dict(lift=0)))),
+        (0.3, _merge(_UP, dict(hips=dict(down=0.15, forward=0), torso=dict(bend=15, side=0), leg_l=dict(lift=0), leg_r=dict(lift=0),
+                               arm_l=dict(side=20, front=70, elbow=20), arm_r=dict(side=20, front=70, elbow=20)))),
+        (0.75, dict(hips=dict(down=0.6, forward=-0.25), torso=dict(bend=20, side=0), leg_l=dict(at=[0.3, 0.12, 0.08]),
+                    leg_r=dict(at=[0.35, -0.12, 0.15]), arm_l=dict(side=45, front=60, elbow=20), arm_r=dict(side=45, front=60, elbow=20))),
+        (1.1, dict(hips=dict(down=0.84, forward=-0.15), torso=dict(bend=-40, side=0), leg_l=dict(at=[0.6, 0.12, 0.2]),
+                   leg_r=dict(at=[0.65, -0.12, 0.3]), arm_l=dict(side=70, front=30, elbow=15), arm_r=dict(side=70, front=30, elbow=15))),
+        (1.6, dict(_LIE_BACK)))),
+    "fall_forward": dict(desc="Falls forward onto her hands and lies face down (1.4 s)", keys=_keys(
+        (0.0, _merge(_UP, _NEUTRAL_ARMS)),
+        (0.3, _merge(_UP, dict(hips=dict(down=0.15, forward=0), torso=dict(bend=20, side=0),
+                               arm_l=dict(side=15, front=90, elbow=20), arm_r=dict(side=15, front=90, elbow=20)))),
+        (0.8, dict(root=dict(pitch=50, forward=-0.15), hips=dict(down=0.3, forward=0), torso=dict(bend=10, side=0),
+                   arm_l=dict(side=20, front=120, elbow=25), arm_r=dict(side=20, front=120, elbow=25))),
+        (1.4, dict(root=dict(pitch=90, forward=-0.45), hips=dict(down=0, forward=0), torso=dict(bend=0, side=0), head=dict(nod=-35),
+                   arm_l=dict(side=35, front=150, elbow=40), arm_r=dict(side=35, front=150, elbow=40))))),
+    "lie_down": dict(desc="Sits down and lies back on the floor, ends on her back (2.4 s)", keys=_lie_down),
+    "get_up": dict(desc="From lying on her back: sits up and stands (2.4 s)", keys=[(round(2.4 - t, 4), c) for t, c in reversed(_lie_down)]
+                   [:-1] + [(2.4, dict(_lie_down[0][1], w=0.0))]),
+    "kneel_down": dict(desc="Goes down onto both knees and stays (1.2 s; add pose kneel after to stay)", keys=_keys(
+        (0.0, dict(hips=dict(down=0, forward=0), torso=dict(bend=0, side=0), leg_l=dict(lift=0), leg_r=dict(lift=0))),
+        (0.6, dict(hips=dict(down=0.3, forward=0), torso=dict(bend=10, side=0), leg_l=dict(at=[-0.3, 0.11, 0.1]), leg_r=dict(lift=0))),
+        (1.2, dict(_KNEEL)))),
+    "sit_down_floor": dict(desc="Sits down on the floor, legs out (1.6 s; add pose sit_floor after to stay)", keys=_keys(
+        (0.0, _merge(_UP, _NEUTRAL_ARMS, dict(leg_l=dict(lift=0), leg_r=dict(lift=0)))),
+        (0.8, _merge(_SIT_FLOOR, dict(hips=dict(down=0.55, forward=-0.1), torso=dict(bend=30, side=0),
+                                      leg_l=dict(at=[0.2, 0.12, 0.05]), leg_r=dict(at=[0.2, -0.12, 0.05])))),
+        (1.6, dict(_SIT_FLOOR)))),
+    "stumble": dict(desc="Trips, lurches forward and catches herself (1.4 s)", keys=_keys(
+        (0.0, _merge(_UP, _NEUTRAL_ARMS)),
+        (0.35, dict(root=dict(pitch=18, forward=0.25), torso=dict(bend=25), hips=dict(down=0.1),
+                    arm_l=dict(side=50, front=80, elbow=20), arm_r=dict(side=50, front=60, elbow=20))),
+        (0.7, dict(root=dict(pitch=8, forward=0.45), torso=dict(bend=15), hips=dict(down=0.15))),
+        (1.4, dict(root=dict(pitch=0, forward=0.5), torso=dict(bend=0), hips=dict(down=0), w=0.0, **_NEUTRAL_ARMS)))),
+    "cartwheel": dict(desc="Cartwheel to her left, ending about 1.6 m to the left (1.6 s)", keys=_keys(
+        (0.0, dict(root=dict(roll=0, left=0, up=0, pivot=0.95), **_NEUTRAL_ARMS)),
+        (0.25, dict(root=dict(roll=0, left=0, up=0, pivot=0.95), arm_l=dict(side=170, front=0, elbow=0), arm_r=dict(side=170, front=0, elbow=0))),
+        (0.8, dict(root=dict(roll=180, left=0.8, up=0.2, pivot=0.95), arm_l=dict(side=170, front=0, elbow=0),
+                   arm_r=dict(side=170, front=0, elbow=0), leg_l=dict(out=0.3, lift=0.2), leg_r=dict(out=0.3, lift=0.2))),
+        (1.35, dict(root=dict(roll=360, left=1.6, up=0, pivot=0.95), arm_l=dict(side=150, front=0, elbow=10),
+                    arm_r=dict(side=150, front=0, elbow=10), leg_l=dict(out=0, lift=0), leg_r=dict(out=0, lift=0))),
+        (1.3505, dict(root=dict(roll=0, left=1.6, up=0, pivot=0.95))),
+        (1.6, dict(root=dict(roll=0, left=1.6, up=0, pivot=0.95), w=0.0, **_NEUTRAL_ARMS)))),
+    "backflip": dict(desc="Standing backflip, lands where she started (1.3 s)", keys=_keys(
+        (0.0, dict(root=dict(pitch=0, up=0, pivot=0.95), hips=dict(down=0), torso=dict(bend=0), **_NEUTRAL_ARMS)),
+        (0.3, dict(root=dict(pitch=0, up=0, pivot=0.95), hips=dict(down=0.25), torso=dict(bend=20),
+                   arm_l=dict(side=10, front=-40, elbow=10), arm_r=dict(side=10, front=-40, elbow=10))),
+        (0.55, dict(root=dict(pitch=-150, up=0.9, pivot=0.95), hips=dict(down=0.3), torso=dict(bend=35), leg_l=dict(lift=0.3),
+                    leg_r=dict(lift=0.3), arm_l=dict(side=20, front=170, elbow=10), arm_r=dict(side=20, front=170, elbow=10))),
+        (0.85, dict(root=dict(pitch=-300, up=0.6, pivot=0.95), hips=dict(down=0.3), torso=dict(bend=20), leg_l=dict(lift=0.1),
+                    leg_r=dict(lift=0.1))),
+        (1.05, dict(root=dict(pitch=-360, up=0, pivot=0.95), hips=dict(down=0.25), torso=dict(bend=15), leg_l=dict(lift=0),
+                    leg_r=dict(lift=0))),
+        (1.0505, dict(root=dict(pitch=0, up=0, pivot=0.95))),
+        (1.3, dict(root=dict(pitch=0, up=0, pivot=0.95), hips=dict(down=0), torso=dict(bend=0), leg_l=dict(lift=0), leg_r=dict(lift=0),
+                   w=0.0, **_NEUTRAL_ARMS)))),
+})
 
 
 SIDE_SIGN, FRONT_SIGN = 1, 1   # fixed by the unit test below
@@ -201,7 +338,7 @@ def expand(layers, gestures_at=None):
         for c in k:
             if c in ("t", "w", "pose"):
                 continue
-            if c not in ("torso", "head", "hips", "shoulders", "arm_l", "arm_r", "leg_l", "leg_r", "hand_l", "hand_r"):
+            if c not in CONTROLS:
                 raise ValueError(f"unknown layer control '{c}'")
             if c.startswith("hand") and k[c].get("shape", "relaxed") not in SHAPES:
                 raise ValueError(f"unknown hand shape '{k[c].get('shape')}'. Shapes: {', '.join(SHAPES)}")
@@ -210,7 +347,7 @@ def expand(layers, gestures_at=None):
             if (c.startswith("arm") or c.startswith("leg")) and "at" in k[c]:
                 at = k[c]["at"]
                 if not (isinstance(at, (list, tuple)) and len(at) == 3 and all(isinstance(x, (int, float)) for x in at)
-                        and abs(at[0]) <= 1.5 and abs(at[1]) <= 1.5 and -0.2 <= at[2] <= 2.6):
+                        and abs(at[0]) <= 3 and abs(at[1]) <= 3 and -0.5 <= at[2] <= 3.5):
                     raise ValueError(f"{c}.at must be [forward, left, up] in metres from the floor under her pelvis")
         out.append(k)
     if len(out) > 400:
@@ -227,7 +364,7 @@ class Rig:
         self.fix = fix or {}      # constant corrections of the base clip, e.g. {"head": {"turn": 28}}
         self.warn = set()
         self.ctrl = {}
-        for c in ("torso", "head", "hips", "shoulders", "arm_l", "arm_r", "leg_l", "leg_r", "hand_l", "hand_r"):
+        for c in CONTROLS:
             ks = [(float(k["t"]), k[c], float(k.get("w", 1.0))) for k in keys if c in k]
             if ks:
                 self.ctrl[c] = ks
@@ -246,6 +383,8 @@ class Rig:
             return pre, ks[0], _ease((t - (t0 - lead)) / lead)
         for a, b in zip(ks, ks[1:]):
             if a[0] <= t <= b[0]:
+                if b[0] - a[0] < 0.005:        # two keys at (almost) the same time: an instant cut, e.g. 360 -> 0 after a spin
+                    return a, b, 1.0
                 return a, b, _ease((t - a[0]) / max(1e-3, b[0] - a[0]))
         return ks[-1], ks[-1], 0.0
 
@@ -296,6 +435,7 @@ class Rig:
         pel = (lh + rh) / 2
         left = lh - rh; left[1] = 0; left = _norm(left)
         fwd = np.cross(left, up_w)
+        pel0 = pel.copy()
         orig = body.copy()
         orig_hands = hands.copy()
 
@@ -387,7 +527,7 @@ class Rig:
             if c in self.ctrl or "hips" in self.ctrl:
                 pole = H + fwd * 1.0 + (K - (H + A) / 2) * 0.5
                 E, Wp, ok = ik2(H, At, L1, L2, pole)
-                if not ok:
+                if not ok and any(abs(t - k[0]) < 0.03 for k in self.ctrl.get(c, self.ctrl.get("hips", [])) or []):
                     self.warn.add(f"{c}: foot target out of reach (hips too high or foot too far)")
                 body[I[side + "_knee"]], body[I[side + "_ankle"]] = E, Wp
         # arms
@@ -414,7 +554,7 @@ class Rig:
                 Wt = (Wa * (1 - u) + Wb * u if Wc is None else Wc) * w + W0 * (1 - w)
                 pole = (Ea * (1 - u) + Eb * u) * w + E0 * (1 - w)
                 E, W, ok = ik2(S, Wt, L1, L2, pole)
-                if not ok and w > 0.5:
+                if not ok and w > 0.5 and any(abs(t - k[0]) < 0.03 for k in self.ctrl[c]):   # in-betweens may graze full reach
                     self.warn.add(f"{c}: reach target is farther than her arm (moved as far as it goes)")
                 # carry the hand with the forearm
                 R = _align(W0 - E0, W - E)
@@ -431,6 +571,19 @@ class Rig:
                 wr = body[I[side + "_wrist"]]
                 along = _norm(h[9] - h[0]); across = _norm(h[5] - h[17])
                 hands[k_hand] = _hand_points(wr, wr + along, wr + across, side, curls=curls)
+        # root: the whole body, last (jump, spin, fall, lie down, be carried)
+        if "root" in self.ctrl:
+            v = self._scalar("root", t, "root")
+            pitch, roll = v.get("pitch", 0.0), v.get("roll", 0.0)
+            R = _rot(up_w, v.get("turn", 0)) @ _rot(fwd, -roll) @ _rot(left, pitch)
+            piv = np.array([pel0[0], v.get("pivot", 0.0), pel0[2]])
+            # tipped over: joint centres would sink into the floor, so rest the body on its surface
+            rest = 0.11 * max(abs(math.sin(math.radians(pitch))), abs(math.sin(math.radians(roll))))
+            off = up_w * (v.get("up", 0) + rest) + fwd * v.get("forward", 0) + left * v.get("left", 0)
+            body = piv + (body - piv) @ R.T + off
+            hands = piv + (hands - piv) @ R.T + off
+            head_c = piv + R @ (head_c - piv) + off
+            hR = R @ hR
         return body, hands, head_c, hR
 
     # ------------------------------------------------------------------

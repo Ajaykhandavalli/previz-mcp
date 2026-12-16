@@ -31,6 +31,7 @@ class Mover:
         self.meta = meta
         self.speed = float(m.get("speed", meta.get("speed", 1.0)))
         self.loop = bool(m.get("loop", meta.get("loop", False)))
+        self.reverse = bool(m.get("reverse", meta.get("reverse", False)))
         self.clip = Clip(library.path(name), start=meta["start"] + float(m.get("skip", 0)), duration=meta.get("duration"),
                          height=height, travel=float(m.get("travel", 1.0 if meta["travel"] else 0.25)), mirror=bool(m.get("mirror", False)))
         keys = rig.expand(list(meta.get("layers", [])) + list(m.get("layers", [])))
@@ -44,7 +45,8 @@ class Mover:
         if self.loop and tl > d:
             k, r = divmod(tl, d)
             tl = r if int(k) % 2 == 0 else d - r       # ping-pong
-        return min(tl, d)
+        tl = min(tl, d)
+        return d - tl if self.reverse else tl
 
     def points(self, t):
         body, hands, head_c, hR = self.clip.points(self.base_time(t))
@@ -78,6 +80,9 @@ def _frame(mv, t, cell=220):
     body, hands, _, _ = mv.points(t)
     img = Image.new("RGB", (cell * 2, int(cell * 1.4)), (24, 24, 28))
     scale = cell * 1.25 / 2.0
+    top = float(max(body[:, 1].max(), hands[..., 1].max()))
+    if top > 2.1:                       # in the air: zoom out so the whole body stays in the picture
+        scale = (cell * 1.4 - 30) / (top + 0.1)
     _view(img, (0, 0, cell, int(cell * 1.4)), body, hands, "front", scale, 0.0)
     _view(img, (cell, 0, cell, int(cell * 1.4)), body, hands, "side", scale, 0.0)
     d = ImageDraw.Draw(img)
@@ -95,7 +100,9 @@ def report(mv, times):
         left = body[I["l_shoulder"]] - body[I["r_shoulder"]]; left = rig._norm(left - up * (left @ up))
         fwd = np.cross(left, up)
         A = mv.rig._anchors(body, hands, head_c, hR, pel, up, left, fwd)
-        row = {"t": round(t, 2), "hip_height_m": round(float(pel[1]), 2)}
+        row = {"t": round(t, 2), "hip_height_m": round(float(pel[1]), 2),
+               "lowest_foot_m": round(float(min(body[I["l_ankle"]][1], body[I["r_ankle"]][1])) - 0.05, 2),
+               "body_from_upright_deg": round(math.degrees(math.acos(max(-1.0, min(1.0, float(up[1])))))),}
         for side, k in (("right_hand", "r_wrist"), ("left_hand", "l_wrist")):
             w = body[I[k]]
             best = min(((n, float(np.linalg.norm(w - p))) for n, p in A.items()
