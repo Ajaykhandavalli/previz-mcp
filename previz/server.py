@@ -26,7 +26,8 @@ POST /render  {"recipe": {...}}   -> {"job": id}  (queued, one render at a time)
 POST /director/prompt {instruction, recipe, actor?, t?, history?, problems?, project?, provider?} -> {provider, request}
 POST /director/parse {completion}  -> {say, recipe, problems}  (the n8n proxy does the model call between)
 POST /clips/start {job, images:[{data: base64}], start, look, ...} -> {clip}  stage 2 final video (n8n makes it on WaveSpeed)
-GET  /clips[?job=] | /clips/defaults?job= | /clips/{clip} | /clips/{clip}/spec;  POST /clips/{clip}/status, /clips/{clip}/file?name=
+GET  /clips[?job=] | /clips/defaults?job= | /clips/{clip} | /clips/{clip}/spec;  POST /clips/{clip}/status, /clips/{clip}/file?name=,
+     /clips/{clip}/prompt_request {urls}, /clips/{clip}/prompt_answer {completion}  (director AI writes the prompts)
 GET  /jobs/{id}              status, progress, report, file list
 GET  /files/{id}/{name}      a result file
 """
@@ -377,6 +378,16 @@ def clips_spec(clip: str):
 @app.post("/clips/{clip}/status")
 def clips_status(clip: str, body: dict):
     return _clip_call(clips.status, clip, body)
+
+
+@app.post("/clips/{clip}/prompt_request")
+def clips_prompt_request(clip: str, body: dict):
+    return _clip_call(clips.prompt_request, clip, body)
+
+
+@app.post("/clips/{clip}/prompt_answer")
+def clips_prompt_answer(clip: str, body: dict):
+    return _clip_call(clips.prompt_answer, clip, body)
 
 
 @app.post("/clips/{clip}/file")

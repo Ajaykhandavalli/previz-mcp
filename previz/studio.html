@@ -1226,12 +1226,14 @@ $('rAddNote').onclick = () => { const t = $('rNote').value.trim(); if (!t) retur
 S.vid = {images: [], job: null, edited: false, poll: null, clip: null};
 function vidEst() {
   const d = +($('vDur') && $('vDur').value) || 8, res = ($('vRes') && $('vRes').value) || '768p', st = ($('vStart') && $('vStart').value) || 'seedream';
-  return Math.round((d * (res === '480p' ? 0.05 : 0.09) + (st === 'seedream' ? 0.04 : 0)) * 100) / 100;
+  const ai = !$('vAI') || $('vAI').value !== 'mine';
+  return Math.round((d * (res === '480p' ? 0.05 : 0.09) + (st === 'seedream' ? 0.04 : 0) + (ai ? 0.02 : 0)) * 100) / 100;
 }
+function dirModelName() { return $('dModelId').value.trim() || $('dModel').selectedOptions[0].textContent; }
 function renderVideo() {
   const j = S.vid.job, v = S.vid;
   let h = '<h3>Final video (WaveSpeed)</h3>';
-  h += '<p class="hint">Upload pictures of the people (faces, outfits, the place). WaveSpeed makes a start photo from them in the layout of your set (Seedream 5.5), then turns it into a video that follows your rendered guide: the moves and the camera (MiniMax H3 Lite). The MP4 is saved here for you to download.</p>';
+  h += '<p class="hint">Upload pictures of the people (faces, outfits, the place). The director AI looks at them and the guide video and writes the prompts; then WaveSpeed makes a start photo from them in the layout of your set (Seedream 5.5), then turns it into a video that follows your rendered guide: the moves and the camera (MiniMax H3 Lite). The MP4 is saved here for you to download.</p>';
   h += `<div class="row"><label>Guide</label>${j ? `<span>render <code>${esc(j.slice(0, 8))}</code></span> <a href="${fileUrl(j, 'preview.mp4')}" target="_blank" style="color:var(--accent)">watch</a>` : '<span class="muted">Render the guide video first (blue button, top right).</span>'}
     <button class="small" data-v="useLast" title="Use another render by its id">other…</button></div>`;
   h += `<div class="row"><label>Images</label><input type="file" id="vFiles" accept="image/jpeg,image/png,image/webp" multiple> <span class="muted">${v.images.length}/8</span></div>`;
@@ -1239,7 +1241,9 @@ function renderVideo() {
   h += `<div class="row"><label>Start</label><select id="vStart" style="max-width:100%">${opts([['seedream', 'Make a start photo from my images + the set (recommended)'], ['first', 'Use my first image as the start photo']], v.start || 'seedream')}</select></div>`;
   h += `<div class="row"><label>Look</label><textarea id="vLook" rows="2" placeholder="Optional: who they are, clothes, place, light, mood">${esc(v.look || '')}</textarea></div>`;
   h += `<div class="row"><label>Length</label><input type="number" id="vDur" min="4" max="15" value="${v.dur || Math.max(4, Math.min(15, Math.round(S.recipe.duration || 8)))}"> s <label style="margin-left:10px">Quality</label><select id="vRes">${opts([['768p', '768p'], ['480p', '480p (cheaper)']], v.res || '768p')}</select></div>`;
-  h += `<details ${v.edited ? 'open' : ''}><summary class="muted">Prompts (filled in for you; edit if you like)</summary>
+  const aiOn = v.ai !== 'mine';
+  h += `<div class="row"><label>Prompts</label><select id="vAI" style="max-width:100%">${opts([['ai', `The director AI writes them: it sees your images + the guide video (${esc(dirModelName())})`], ['mine', 'Use the prompts below as they are']], v.ai || 'ai')}</select></div>`;
+  h += `<details ${v.edited ? 'open' : ''}><summary class="muted">${aiOn ? 'Draft prompts (the AI rewrites these; your edits steer it)' : 'Prompts (filled in for you; edit if you like)'}</summary>
     <div class="row"><label>Photo</label><textarea id="vPhotoP" rows="4">${esc(v.photoP || '')}</textarea></div>
     <div class="row"><label>Video</label><textarea id="vVideoP" rows="4">${esc(v.videoP || '')}</textarea></div>
     <button class="small" data-v="refill">Fill in again</button></details>`;
@@ -1250,7 +1254,7 @@ function renderVideo() {
 }
 function vidRead() {
   const v = S.vid; if (!$('vStart')) return;
-  v.start = $('vStart').value; v.look = $('vLook').value; v.dur = +$('vDur').value; v.res = $('vRes').value;
+  v.ai = $('vAI').value; v.start = $('vStart').value; v.look = $('vLook').value; v.dur = +$('vDur').value; v.res = $('vRes').value;
   v.photoP = $('vPhotoP').value; v.videoP = $('vVideoP').value;
 }
 async function vidFill() {
@@ -1278,6 +1282,12 @@ function shrink(file) {   // to a JPEG of at most 1536 px on the long side, as a
     im.src = url;
   });
 }
+function vidPrompts(st) {
+  if (!st.photo_prompt) return '';
+  return `<details style="margin-top:6px"><summary class="muted">Prompts used${st.prompts_by ? ' (written by ' + esc(st.prompts_by) + ')' : ''}</summary>
+    ${st.ai_say ? `<p class="hint">${esc(st.ai_say)}</p>` : ''}<p><b>Photo:</b> ${esc(st.photo_prompt)}</p><p><b>Video:</b> ${esc(st.video_prompt)}</p>
+    ${(st.ai_errors || []).length ? `<p class="muted">AI tries that failed: ${esc(st.ai_errors.join(' | '))}</p>` : ''}</details>`;
+}
 async function vidShow(id) {
   clearTimeout(S.vid.poll); S.vid.clip = id;
   let st; try { st = await apiGet('/clips/' + id); } catch (e) { $('vStatus').innerHTML = `<div class="issue bad">${esc(e.message || e)}</div>`; return; }
@@ -1288,10 +1298,10 @@ async function vidShow(id) {
     el.innerHTML = `<div class="card"><b>Your video is ready</b>${st.cost_usd != null ? ` <span class="muted">(cost $${st.cost_usd})</span>` : ''}
       <video src="${fileUrl(id, 'final.mp4')}" controls playsinline style="width:100%;margin-top:6px;border-radius:6px"></video>
       <div class="row"><a class="primary" href="${fileUrl(id, 'final.mp4')}" download="previz-${id}.mp4" style="background:var(--accent);color:#fff;padding:5px 10px;border-radius:6px;text-decoration:none">Download MP4</a>
-      ${has('start_photo.jpg') ? `<a href="${fileUrl(id, 'start_photo.jpg')}" download="previz-${id}-start.jpg" style="color:var(--accent)">start photo</a>` : ''}</div></div>`;
+      ${has('start_photo.jpg') ? `<a href="${fileUrl(id, 'start_photo.jpg')}" download="previz-${id}-start.jpg" style="color:var(--accent)">start photo</a>` : ''}</div>${vidPrompts(st)}</div>`;
     vidList();
   } else if (st.status === 'failed') {
-    el.innerHTML = `<div class="issue bad">The video failed: ${esc(st.error || 'unknown error')}</div>`; vidList();
+    el.innerHTML = `<div class="issue bad">The video failed: ${esc(st.error || 'unknown error')}</div>${vidPrompts(st)}`; vidList();
   } else {
     const mins = Math.max(0, Math.round((Date.now() / 1000 - st.created) / 60));
     el.innerHTML = `<div class="hint">Working: ${esc(st.stage || st.status)} · ${mins} min so far (usually 3-6 min). You can keep working; this updates by itself.</div>`;
@@ -1306,6 +1316,7 @@ $('pane-video').addEventListener('change', async e => {
   }
   if (el.id === 'vPhotoP' || el.id === 'vVideoP') { v.edited = true; vidRead(); return; }
   vidRead(); $('vEst').textContent = 'about $' + vidEst();
+  if (el.id === 'vAI') { renderVideo(); return; }
   if (['vStart', 'vLook'].includes(el.id) && !v.edited) vidFill();
 });
 $('pane-video').addEventListener('click', async e => {
@@ -1319,14 +1330,16 @@ $('pane-video').addEventListener('click', async e => {
     if (id && /^[a-f0-9]{8,40}$/.test(id.trim())) { v.job = id.trim(); v.photoP = ''; renderVideo(); }
   } else if (act === 'make') {
     if (!v.job || !v.images.length) return;
-    const est = vidEst();
+    const est = vidEst(), aiOn = v.ai !== 'mine';
     const ok = await ask('Make the final video?', {input: false, ok: 'Make it',
-      text: `WaveSpeed will charge about $${est} (${v.dur} s at ${v.res}${v.start === 'seedream' ? ' plus the start photo' : ''}). It takes about 3-6 minutes.`});
+      text: `${aiOn ? `${dirModelName()} first writes the prompts from your images, the guide video and your directions. ` : ''}WaveSpeed will charge about $${est} (${v.dur} s at ${v.res}${v.start === 'seedream' ? ' plus the start photo' : ''}). It takes about 3-6 minutes.`});
     if (!ok) return;
     try {
       b.disabled = true;
       const r = await apiPost('/clips/start', {job: v.job, images: v.images.map(i => ({data: i.data})), start: v.start, look: v.look, duration: v.dur,
-        resolution: v.res, photo_prompt: v.photoP, video_prompt: v.videoP, shot: $('shotName').value || ''});
+        resolution: v.res, photo_prompt: v.photoP, video_prompt: v.videoP, shot: $('shotName').value || '',
+        ai: aiOn ? {on: true, provider: $('dModel').value, model: $('dModelId').value.trim() || undefined} : undefined,
+        direction: S.dir.history.filter(h => h.role === 'user').map(h => h.content).slice(-12)});
       status('Final video started', 'good'); vidShow(r.clip); vidList();
     } catch (er) { $('vStatus').innerHTML = `<div class="issue bad">${esc(er.message || er)}</div>`; }
     finally { b.disabled = false; }
