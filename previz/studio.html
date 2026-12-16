@@ -10,7 +10,7 @@
   var base = location.pathname + '?p=/static/';
   var m = document.createElement('script');
   m.type = 'importmap';
-  m.textContent = JSON.stringify({imports: {three: base + 'three.module.min.js', orbit: base + 'OrbitControls.js'}});
+  m.textContent = JSON.stringify({imports: {three: base + 'three.module.min.js', orbit: base + 'OrbitControls.js', gltf: base + 'GLTFLoader.js', bgu: base + 'BufferGeometryUtils.js'}});
   document.currentScript.after(m);
 })();
 </script>
@@ -149,6 +149,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
       <button id="vShot">Shot camera</button>
       <button id="vFocus">Focus selected</button>
       <label class="muted"><input type="checkbox" id="chkCamPath" checked> camera path</label>
+      <label class="muted" title="Show each person as a low-poly character instead of the mannequin (the guide videos keep the mannequin)"><input type="checkbox" id="chkFig" checked> characters</label>
       <label class="muted" title="Faint copies of the selected person at the key before and after the playhead"><input type="checkbox" id="chkOnion" checked> onion skin</label>
     </div>
     <div id="hud"></div>
@@ -182,6 +183,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'orbit';
+import { GLTFLoader } from 'gltf';
 
 // ------------------------------------------------------------ transport
 const DIRECT = location.pathname.endsWith('/studio');
@@ -301,12 +303,131 @@ function poseActor(A, pts, names) {
   const fa = P('r_ankle').add(P('l_ankle')).multiplyScalar(.5);
   A.ring.position.set(hp.x, hp.y, .005);
 }
+// ------------------------------------------------------------ character bodies (Mesh2Motion, CC0) driven by the joints
+// Each actor can wear a low-poly person ("figure"). The body only changes what Studio shows; the guide videos keep the mannequin.
+const FIG = {figures: {}, defaults: ['psx-female-09', 'psx-10', 'psx-06'], buf: {}, inst: {}};
+const figGroup = new THREE.Group(); world.add(figGroup);
+const WINV = new THREE.Quaternion();
+const figUrl = n => location.pathname + '?p=/static/fig/' + n + '.glb';
+function wq(o) { return o.getWorldQuaternion(new THREE.Quaternion()).premultiply(WINV); }          // rotation in the z-up world
+function wp(o) { return world.worldToLocal(o.getWorldPosition(new THREE.Vector3())); }
+function frameQ(side, main) {      // rotation whose z axis is `main` and x axis is `side` (made square to it)
+  const z = main.clone().normalize(), x = side.clone().addScaledVector(z, -side.dot(z)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
+}
+const FINGER_BASE = {thumb: 1, index: 5, middle: 9, ring: 13, pinky: 17};
+class Figure {
+  constructor(scene) {
+    WINV.copy(world.quaternion).invert();
+    this.root = new THREE.Group(); figGroup.add(this.root);
+    scene.rotation.x = Math.PI / 2; this.root.add(scene);        // glTF is y-up, the world is z-up
+    this.B = {};
+    scene.traverse(o => {
+      if (o.isBone) this.B[o.name] = o;
+      if (o.isMesh) { o.frustumCulled = false; if (/^Icosphere/.test(o.name)) o.visible = false; }
+    });
+    this.root.updateMatrixWorld(true);
+    this.rq = {};
+    for (const [n, b] of Object.entries(this.B)) {
+      b.userData.restQ = b.quaternion.clone();
+      const c = b.children.find(x => x.isBone);
+      b.userData.axis = c ? c.position.clone().normalize() : new THREE.Vector3(0, 1, 0);
+      this.rq[n] = wq(b);
+    }
+    const W = n => wp(this.B[n]), mid = (a, b) => W(a).add(W(b)).multiplyScalar(.5);
+    const hip = mid('thigh_l', 'thigh_r'), up = mid('upperarm_l', 'upperarm_r').sub(hip);
+    this.FpI = frameQ(W('thigh_l').sub(W('thigh_r')), up).invert();
+    this.FcI = frameQ(W('upperarm_l').sub(W('upperarm_r')), up).invert();
+    const sq = wq(scene), side = new THREE.Vector3(1, 0, 0).applyQuaternion(sq), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(sq);
+    this.fwd0 = fwd.clone();
+    this.FhI = frameQ(side, fwd.clone().cross(side)).invert();
+    this.FhandI = {};
+    for (const s of ['r', 'l']) this.FhandI[s] = frameQ(W('index_01_' + s).sub(W('pinky_01_' + s)), W('middle_01_' + s).sub(W('hand_' + s))).invert();
+    this.top = 2 * W('head_leaf').z - W('head').z;              // where the skeleton's head ends (like the mocap clips)
+  }
+  setW(n, q) { const b = this.B[n]; if (b) b.quaternion.copy(wq(b.parent).invert().multiply(q)); }
+  aim(n, from, to) {
+    const b = this.B[n]; if (!b) return;
+    const pq = wq(b.parent), qd = pq.clone().multiply(b.userData.restQ);
+    const d1 = to.clone().sub(from); if (d1.lengthSq() < 1e-10) { b.quaternion.copy(b.userData.restQ); return; }
+    const d0 = b.userData.axis.clone().applyQuaternion(qd).normalize();
+    b.quaternion.copy(pq.invert().multiply(new THREE.Quaternion().setFromUnitVectors(d0, d1.normalize()).multiply(qd)));
+  }
+  pose(pts, N, height) {
+    const P = n => V(pts, N.indexOf(n)), H = (h, k) => V(pts, 18 + h * 21 + k), hc = V(pts, 60);
+    this.root.position.set(0, 0, 0); this.root.scale.setScalar(height * 0.94 / this.top); this.root.updateMatrixWorld(true);
+    const hipR = P('r_hip'), hipL = P('l_hip'), shR = P('r_shoulder'), shL = P('l_shoulder');
+    const hcen = hipR.clone().add(hipL).multiplyScalar(.5), neck = shR.clone().add(shL).multiplyScalar(.5), up = neck.clone().sub(hcen);
+    const Dp = frameQ(hipL.clone().sub(hipR), up).multiply(this.FpI), Dc = frameQ(shL.clone().sub(shR), up).multiply(this.FcI);
+    this.setW('pelvis', Dp.clone().multiply(this.rq.pelvis));
+    this.setW('spine_01', Dp.clone().slerp(Dc, .33).multiply(this.rq.spine_01));
+    this.setW('spine_02', Dp.clone().slerp(Dc, .66).multiply(this.rq.spine_02));
+    this.setW('spine_03', Dc.clone().multiply(this.rq.spine_03));
+    this.aim('neck_01', neck, hc);
+    const eR = P('r_ear'), eL = P('l_ear'), side = eL.clone().sub(eR), fwd = P('nose').sub(eR.clone().add(eL).multiplyScalar(.5));
+    this.setW('head', frameQ(side, fwd.clone().cross(side)).multiply(this.FhI).multiply(this.rq.head));
+    ['r', 'l'].forEach((s, h) => {
+      this.aim('upperarm_' + s, P(s + '_shoulder'), P(s + '_elbow'));
+      this.aim('lowerarm_' + s, P(s + '_elbow'), P(s + '_wrist'));
+      const Fh = frameQ(H(h, 5).sub(H(h, 17)), H(h, 9).sub(H(h, 0)));
+      this.setW('hand_' + s, Fh.multiply(this.FhandI[s]).multiply(this.rq['hand_' + s]));
+      for (const [f, b] of Object.entries(FINGER_BASE))
+        for (let j = 1; j <= 3; j++) this.aim(`${f}_0${j}_${s}`, H(h, b + j - 1), H(h, b + j));
+      this.aim('thigh_' + s, P(s + '_hip'), P(s + '_knee'));
+      this.aim('calf_' + s, P(s + '_knee'), P(s + '_ankle'));
+      // the foot follows the shin in the air and lies flat, pointing where the hips point, near the floor
+      const foot = this.B['foot_' + s];
+      if (foot) {
+        foot.quaternion.copy(foot.userData.restQ);
+        const w = THREE.MathUtils.clamp((0.3 - P(s + '_ankle').z) / 0.18, 0, 1);
+        if (w > 0) {
+          const f = this.fwd0.clone().applyQuaternion(Dp); f.z = 0;
+          const yaw = new THREE.Quaternion();
+          if (f.lengthSq() > 1e-6) yaw.setFromUnitVectors(new THREE.Vector3(this.fwd0.x, this.fwd0.y, 0).normalize(), f.normalize());
+          const cur = wq(foot);
+          this.setW('foot_' + s, cur.slerp(yaw.multiply(this.rq['foot_' + s]), w));
+        }
+      }
+    });
+    const fig = this.B.thigh_l && this.B.thigh_r ? wp(this.B.thigh_l).add(wp(this.B.thigh_r)).multiplyScalar(.5) : new THREE.Vector3();
+    this.root.position.copy(hcen.sub(fig)); this.root.updateMatrixWorld(true);
+  }
+}
+function figName(i) {
+  const a = (S.recipe.actors || [])[i] || {}, c = typeof charOf === 'function' ? charOf(a) : null;
+  return a.figure || (c && c.data && c.data.figure) || FIG.defaults[i % FIG.defaults.length];
+}
+async function figLoad(name) {
+  if (!FIG.buf[name]) FIG.buf[name] = fetch(figUrl(name)).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+  const buf = await FIG.buf[name];
+  const g = await new Promise((res, rej) => new GLTFLoader().parse(buf.slice(0), '', res, rej));
+  return new Figure(g.scene);
+}
+function syncFigures() {
+  const n = S.data ? S.data.actors.length : 0;
+  for (const k of Object.keys(FIG.inst)) if (+k >= n) { if (FIG.inst[k].fig) figGroup.remove(FIG.inst[k].fig.root); delete FIG.inst[k]; }
+  if (!$('chkFig').checked) return;
+  for (let i = 0; i < n; i++) {
+    const name = figName(i), cur = FIG.inst[i];
+    if (cur && cur.name === name) continue;
+    if (cur && cur.fig) figGroup.remove(cur.fig.root);
+    const slot = FIG.inst[i] = {name, fig: null};
+    figLoad(name).then(f => { if (FIG.inst[i] !== slot) { figGroup.remove(f.root); return; } slot.fig = f; showFrame(S.frame); })
+      .catch(e => { figGroup.remove(slot.fig && slot.fig.root); status(`Could not load the body "${name}": ${e.message}`, 'bad'); });
+  }
+}
+function drawFigure(i, pts) {
+  const A = actors3[i], slot = FIG.inst[i], F = slot && slot.fig, on = $('chkFig').checked && !!F;
+  if (F) { F.root.visible = on; if (on) F.pose(pts, S.data.joints, (S.data.actors[i] && S.data.actors[i].height) || 1.7); }
+  for (const m of [...A.limbs, A.torso, A.head, A.nose, A.hands]) m.visible = !on;
+}
 let actors3 = [];
 function buildScene(d) {
   for (const g of [setGroup, animGroup, actorGroup]) while (g.children.length) { const c = g.children[0]; c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); g.remove(c); }
   for (const o of d.static) { const m = meshFrom(o); applyX(m, o.x); setGroup.add(m); }
   for (const o of d.animated) { const m = meshFrom(o); m.userData.x = o.x; animGroup.add(m); }
   actors3 = d.actors.map((a, i) => makeActor(i));
+  syncFigures();
   onion = [makeOnion(0xffb35c), makeOnion(0x6fd3ff)];
   shotCam.fov = 2 * Math.atan(d.sensor_height / 2 / d.lens) * 180 / Math.PI;
   shotCam.aspect = d.size[0] / d.size[1]; shotCam.updateProjectionMatrix(); syncGizmo();
@@ -352,6 +473,7 @@ function showFrame(f) {
     const pts = held || ghostPoints(i, S.frame) || a.frames[S.frame];
     S.shown[i] = pts;
     poseActor(actors3[i], pts, d.joints);
+    drawFigure(i, pts);
     actors3[i].ring.visible = i === S.sel.actor;
   });
   placeHandles(); placeOnion();
@@ -492,7 +614,7 @@ function commitDrag(ctl, T, base, live) {
   status(`Key at frame ${S.frame} (${t.toFixed(2)} s). The frames in between update in a moment.`, 'good');
 }
 
-window.studio = {S, handles, world, activeCam, showFrame};   // for automated tests and the console
+window.studio = {S, handles, world, activeCam, showFrame, FIG, changed: (...x) => changed(...x), renderSceneForm: () => renderSceneForm()};   // for automated tests and the console
 
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -552,6 +674,7 @@ addEventListener('keydown', e => {
 $('vDirector').onclick = () => { useShot = false; $('vDirector').classList.add('on'); $('vShot').classList.remove('on'); };
 $('vShot').onclick = () => { useShot = true; $('vShot').classList.add('on'); $('vDirector').classList.remove('on'); };
 $('chkCamPath').onchange = () => { if (camPath) camPath.visible = $('chkCamPath').checked; };
+$('chkFig').onchange = () => { syncFigures(); if (!$('chkFig').checked) for (const k in FIG.inst) if (FIG.inst[k].fig) FIG.inst[k].fig.root.visible = false; showFrame(S.frame); };
 $('vFocus').onclick = () => {
   const a = actors3[S.sel.actor]; if (!a) return;
   const p = new THREE.Vector3(); a.torso.getWorldPosition(p);
@@ -622,6 +745,7 @@ function renderSceneForm(keepFocus) {
       <button class="small" data-act="selActor" data-a="${i}">Select</button><span class="grow"></span><button class="small" data-act="delActor" data-a="${i}">Remove</button></div>`;
     if ((S.lib.characters || []).length || a.character)
       h += `<div class="row"><label>Character</label><select data-a="${i}" data-k="character">${opts([['', '(none)'], ...(S.lib.characters || []).map(c => [c.name, c.name + (c.desc ? ' · ' + c.desc : '')])], a.character || '')}</select></div>`;
+    h += `<div class="row"><label>Body</label><select data-a="${i}" data-k="figure">${opts(Object.entries(FIG.figures).map(([k, v]) => [k, v]), figName(i))}</select></div>`;
     h += `<div class="row"><label>Mark</label>x <input type="number" step="0.1" data-a="${i}" data-k="mark0" value="${(a.mark || [0, 0])[0]}"> y <input type="number" step="0.1" data-a="${i}" data-k="mark1" value="${(a.mark || [0, 0])[1]}"> h <input type="number" step="0.01" data-a="${i}" data-k="height" value="${a.height ?? (charOf(a) ? charOf(a).data.height : 1.7)}"></div>`;
     h += '<table class="mini"><tr class="muted"><td>Move</td><td style="width:62px">at (s)</td><td style="width:84px">face</td><td style="width:30px" title="play the move backwards (backward walk)">back</td><td style="width:22px"></td></tr>';
     a.moves.forEach((m, j) => {
@@ -668,6 +792,7 @@ $('pane-scene').addEventListener('change', e => {
     else if (k === 'mark0') a.mark = [v, (a.mark || [0, 0])[1]];
     else if (k === 'mark1') a.mark = [(a.mark || [0, 0])[0], v];
     else if (k === 'height') a.height = v;
+    else if (k === 'figure') { a.figure = v; syncFigures(); showFrame(S.frame); }
     else if (k === 'character') {
       if (!v) delete a.character;
       else { a.character = v; const c = charOf(a); delete a.height; if (c && !(a.props || []).length) a.props = structuredClone(c.data.props || []); }
@@ -1004,7 +1129,7 @@ $('pane-library').addEventListener('click', async e => {
   } else if (act === 'saveChar') {
     const nm = slug($('chName').value); if (!nm) { status('Name the character first', 'bad'); return; }
     const c = charOf(a);
-    await save('characters', {name: nm, desc: $('chDesc').value || (c && c.desc) || '', data: {height: a.height ?? (c ? c.data.height : 1.7), look: $('chLook').value, props: structuredClone(a.props || [])}}, 'character');
+    await save('characters', {name: nm, desc: $('chDesc').value || (c && c.desc) || '', data: {height: a.height ?? (c ? c.data.height : 1.7), look: $('chLook').value, figure: figName(S.sel.actor), props: structuredClone(a.props || [])}}, 'character');
     a.character = nm; delete a.height; renderSceneForm(); changed(300);
   } else if (act === 'saveProp') {
     const nm = slug($('prName').value); if (!nm) { status('Name the prop first', 'bad'); return; }
@@ -1178,6 +1303,7 @@ async function loadMoves() { S.moves = await apiGet('/moves?limit=1000'); }
 (async () => {
   try {
     [S.sets, S.poses, S.cat] = await Promise.all([apiGet('/sets'), apiGet('/poses'), apiGet('/catalog/categories').catch(() => null)]);
+    try { const fg = await apiGet('/figures'); FIG.figures = Object.fromEntries(fg.figures.map(x => [x.name, x.label])); FIG.defaults = fg.defaults; } catch (e) { $('chkFig').checked = false; }
     await loadMoves();
     await loadLibrary();
   } catch (e) { status('Could not reach the render service: ' + (e.message || e), 'bad'); }

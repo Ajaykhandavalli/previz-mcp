@@ -85,6 +85,10 @@ def build_catalog_set(name, mat):
 
 # ---------------------------------------------------------------- recipe validation
 
+def _figures():
+    return json.load(open(os.path.join(os.path.dirname(__file__), "m2m", "figures.json")))["figures"]
+
+
 def normalize(r):
     """Fill defaults and check a recipe. Raises RecipeError with a plain-English message."""
     if not isinstance(r, dict):
@@ -157,6 +161,8 @@ def normalize(r):
             a.setdefault("name", ch["name"])
             a.setdefault("height", d.get("height", 1.70))
             a.setdefault("look", d.get("look", ""))
+            if d.get("figure"):
+                a.setdefault("figure", d["figure"])
             if "props" not in a:
                 a["props"] = [dict(p) if isinstance(p, dict) else p for p in d.get("props", [])]
         a.setdefault("name", f"actor{i + 1}")
@@ -164,6 +170,10 @@ def normalize(r):
             raise RecipeError(f"actor name '{a['name']}' is taken or reserved")
         names.add(a["name"])
         a["height"] = float(a.get("height", 1.70))
+        if a.get("figure"):                             # the body the viewer draws (it does not change the guide videos)
+            figs = _figures()
+            if a["figure"] not in figs:
+                raise RecipeError(f"unknown figure '{a['figure']}'. Figures: {', '.join(figs)}")
         a["mark"] = [float(v) for v in a.get("mark", [0, 0])]
         moves = a.get("moves") or [{"move": a.get("move", "confident_walk")}]
         mv = []
@@ -274,7 +284,11 @@ class Actor:
             rg = rig.Rig(keys, fix=meta.get("fix"))
             seg = dict(at=m["at"], turn=float(m["turn"]), c=clip, Rs=Rs, anchor=None, yaw=None,
                        speed=float(m.get("speed", meta.get("speed", 1.0))), loop=bool(m.get("loop", meta.get("loop", False))),
-                       rig=rg if rg.active() else None, reverse=bool(m.get("reverse", meta.get("reverse", False))))
+                       rig=rg if rg.active() else None, reverse=bool(m.get("reverse", meta.get("reverse", False))),
+                       cycle=bool(meta.get("cycle", False)))
+            if seg["cycle"]:        # a repeating cycle: wrap around and carry on from where it got to
+                cd = _hip(clip.points(clip.duration - 0.01)[0]) - _hip(clip.points(0.0)[0])
+                seg["cyc_d"] = np.array([cd[0], 0.0, cd[2]])
             if seg["reverse"]:      # the backward play starts at the clip's end: measure travel from there
                 h0 = _hip(clip.points(clip.duration - 0.01)[0] @ Rs.T)
                 seg["h0"] = np.array([h0[0], 0.0, h0[2]])
@@ -307,13 +321,20 @@ class Actor:
         c = s["c"]
         lt = max(0.0, t - s["at"])
         tl, d = lt * s["speed"], c.duration - 0.01
+        laps = 0
         if s["loop"] and tl > d:
             k, r = divmod(tl, d)
-            tl = r if int(k) % 2 == 0 else d - r            # ping-pong, so there is no jump
+            if s.get("cycle"):
+                tl, laps = r, int(k)                        # a real cycle: wrap, keep the distance covered
+            else:
+                tl = r if int(k) % 2 == 0 else d - r        # ping-pong, so there is no jump
         tl = min(tl, d)
         if s.get("reverse"):
             tl = d - tl                                     # played backwards: a walk becomes a backward walk
         body, hands, head_c, hR = c.points(tl)
+        if laps:
+            sh = laps * s["cyc_d"]
+            body, hands, head_c = body + sh, hands + sh, head_c + sh
         if s["rig"] is not None:
             body, hands, head_c, hR = s["rig"].apply(lt, body, hands, head_c, hR)
         Rs = s["Rs"]
@@ -1011,6 +1032,8 @@ def export_data(shot):
             pts = [B(p) for p in body] + [B(p) for p in np.asarray(hands).reshape(-1, 3)] + [B(head_c)]
             fr.append([round(c, 3) for p in pts for c in p])
         actors.append(dict(name=a.name, frames=fr))
+    for a, spec in zip(actors, shot.r["actors"]):
+        a.update(figure=spec.get("figure"), height=spec["height"])
     keys = []
     for spec in shot.r["actors"]:
         for j, m in enumerate(spec["moves"]):

@@ -52,6 +52,12 @@ A catalog set lists its objects and marks with `search_sets` (or GET /catalog/se
   hand shape cup) so the hand looks like it holds it. Video models follow props in the depth guide well.
 - Custom poses and gestures: see "Custom motion" below.
 - A move shorter than the gap holds its last pose. Keep actors at least 0.6 m apart.
+- Moves come from two libraries (search_moves finds both): CMU motion capture (real people, long takes) and
+  250 Mesh2Motion clips (mesh2motion.org, CC0: walks, runs, fights, dances, sitting, climbing, swimming,
+  weapons, reactions; real finger motion). Mesh2Motion cycles (walks, runs, idles) repeat smoothly when the
+  move lasts longer than the clip; in-place walks and runs travel at the speed their feet show.
+- `figure`: the low-poly body Studio shows for the actor (GET /figures lists them, e.g. "psx-female-09" woman,
+  "psx-26-doctor", "psx-18-police"). It changes only the viewer; the guide videos keep the plain mannequin.
 
 ## fx
 `{"type": "explosion", "name": "blast", "at": [x, y], "t": 0.5, "size": 1.0, "car": true, "shake": true}`

@@ -61,6 +61,8 @@ Rules:
 8. If the request is unclear, make the most likely choice and say what you assumed. Only if something truly
    cannot be shown with these tools, do the closest version and say what differs.
 9. If "problems" from the last check are given, fix them first and say what you fixed.
+9b. Each actor may have "figure": the low-poly body Studio shows (it does not change the guide videos). Set it when
+   the director describes who a person is ("a doctor", "a police officer", "a clown"): {FIGURES}.
 10. Props and places: the catalog has about 1,100 grey-box props and 400 ready sets. When the director names a
    place ("in a cafe", "at the beach", "in her kitchen"), switch "set" to the best catalog set from
    "catalog_sets" in the message (or a built-in set), and move actors to its marks. When the director names
@@ -75,12 +77,28 @@ Rules:
 
 
 def _moves_text():
-    lines = []
+    lines, m2m = [], []
     for m in library.catalog():
+        if "mesh2motion" in m.get("tags", "") and not m.get("custom"):
+            flag = "~" if m.get("travels") else ""
+            m2m.append(f"{m['name']}{flag} {m.get('length_s', 0):.1f}s")
+            continue
         kind = "custom, base " + m.get("base", "") if m.get("custom") else ("travels" if m.get("travels") else "in place")
         ln = m.get("length_s")
         lines.append(f"- {m['name']}: {m.get('desc', '')} ({kind}{', %.1f s' % ln if ln else ''})")
+    if m2m:
+        lines.append("Mesh2Motion clips (game-style animations with real fingers; name, ~ = travels, length; walks, "
+                     "runs and other cycles repeat smoothly with \"loop\": true, the rest play once and hold):\n"
+                     + ", ".join(m2m))
     return "\n".join(lines)
+
+
+def _figures_text():
+    try:
+        f = json.load(open(os.path.join(os.path.dirname(__file__), "m2m", "figures.json")))["figures"]
+        return "; ".join(f"{k} ({v})" for k, v in f.items())
+    except Exception:
+        return "(none)"
 
 
 def _sets_text():
@@ -164,7 +182,7 @@ def build_request(body):
         raise ValueError("recipe must be the current shot recipe (an object)")
     project = body.get("project") or None
     system = "\n\n".join([
-        RULES,
+        RULES.replace("{FIGURES}", _figures_text()),
         "## Recipe guide\n" + _guide(),
         "## Custom motion controls\n" + _poses_text(),
         "## Motion library (move names)\n" + _moves_text(),

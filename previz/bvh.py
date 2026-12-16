@@ -158,12 +158,42 @@ def _hand_points(wrist, idx_end, thumb_end, side, curl=1.0, curls=None):
 HAND_SCALE = 0.85   # her hands are a bit smaller than the average actor's
 
 
+class Baked:
+    """A clip baked from Mesh2Motion (CC0) animations: the BVH interface (n, dt, fk) plus real finger points.
+    path is '<file>.npz#<move>'; frame 0 is the rest pose, coordinates are Y up with the person facing +Z."""
+    _files = {}
+    top_frac = 0.94
+
+    def __init__(self, path):
+        import json, os
+        fn, name = path.split("#", 1)
+        if fn not in Baked._files:
+            idx = json.load(open(os.path.join(os.path.dirname(fn), "moves.json")))
+            Baked._files[fn] = (np.load(fn), idx)
+        Z, idx = Baked._files[fn]
+        meta = idx["moves"][name]
+        self.P, self.Rh, self.H = Z[name + "/P"], Z[name + "/R"], Z[name + "/H"]
+        self.names = idx["names"]
+        self.n, self.dt = len(self.P), 1.0 / float(meta["fps"])
+        self.fps = float(meta["fps"])
+        self.R0inv = self.Rh[0].T
+
+    def fk(self, frame):
+        p = self.P[frame]
+        pos = {n: p[i].astype(float) for i, n in enumerate(self.names)}
+        rot = {"Head": (self.Rh[frame] @ self.R0inv).astype(float)}
+        return pos, rot, {"Head": pos["HeadEnd"]}
+
+    def hands(self, frame):
+        return self.H[frame].astype(float)          # (2, 21, 3): right hand, left hand
+
+
 class Clip:
-    """A time window of a BVH file, scaled to metres and turned to face the camera."""
+    """A time window of a BVH file (or a baked Mesh2Motion clip), scaled to metres and turned to face the camera."""
 
     def __init__(self, path, start=0.0, duration=None, height=1.70, face_yaw=0.0,
                  travel=1.0, curl=1.0, mirror=False):
-        self.b = BVH(path)
+        self.b = Baked(path) if "#" in path else BVH(path)
         self.curl, self.mirror = curl, mirror
         total = (self.b.n - 2) * self.b.dt
         self.start = max(start, self.b.dt)       # frame 0 is the added T-pose
@@ -172,7 +202,7 @@ class Clip:
         pos, _, ends = self.b.fk(0)
         top = ends.get("Head", pos["Head"])[1]
         bottom = min(pos["LeftToeBase"][1], pos["RightToeBase"][1])
-        self.s = height * 0.93 / (top - bottom)      # head end sits a little under the crown
+        self.s = height * getattr(self.b, "top_frac", 0.93) / (top - bottom)      # head end sits a little under the crown
         self.floor = bottom
         # heading during the window: hips -> facing direction from the hip line
         f0 = self._frame(self.start)
@@ -189,7 +219,8 @@ class Clip:
 
     def points(self, t):
         """Body (18,3) and hands (2,21,3) in metres, world axes as in rig.py."""
-        pos, rot, ends = self.b.fk(self._frame(self.start + t))
+        fr = self._frame(self.start + t)
+        pos, rot, ends = self.b.fk(fr)
         root = pos["Hips"]
         shift = self.root0 + self.travel * (root - self.root0)
         shift[1] = self.floor
@@ -211,7 +242,9 @@ class Clip:
         for k, off in FACE.items():
             body[k] = head_c + hR @ (np.array(off) * 1.0)
         hands = []
-        for side, name in (("r", "Right"), ("l", "Left")):
+        if hasattr(self.b, "hands"):        # real fingers
+            hands = [np.array([W(p) for p in h]) for h in self.b.hands(fr)]
+        for side, name in (() if hands else (("r", "Right"), ("l", "Left"))):
             wrist = W(pos[name + "Hand"])
             idx = W(ends[name + "HandIndex1"])
             th = W(ends[name[0] + "Thumb"])

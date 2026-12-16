@@ -56,6 +56,36 @@ MOVES = {
 }
 
 SUBJECTS = sorted({m["file"].split("/")[0] for m in MOVES.values()})
+
+# Mesh2Motion human animations (mesh2motion.org, CC0), baked by tools/m2m_bake.py into previz/m2m/.
+M2M_DIR = os.path.join(os.path.dirname(__file__), "m2m")
+M2M_WORDS = {"rm": "", "fwd": "forward", "rec": "recover", "pickup": "pick up", "fold": "folded crossed",
+             "fighting": "fight boxing", "kick": "kick fight martial arts", "punch": "punch fight boxing",
+             "death": "die dead fall", "hit": "hit hurt react", "sword": "sword weapon", "pistol": "pistol gun weapon",
+             "rifle": "rifle gun weapon", "idle": "idle stand", "sitting": "sit chair", "sit": "sit"}
+
+
+def _m2m_moves():
+    try:
+        idx = json.load(open(os.path.join(M2M_DIR, "moves.json")))
+    except Exception:
+        return {}
+    out = {}
+    for name, m in idx["moves"].items():
+        words = name.split("_")
+        extra = " ".join(M2M_WORDS.get(w, "") for w in words)
+        kind = "loops" if m["loop"] else "one-shot"
+        desc = f"{m['source'].replace('_', ' ')} (Mesh2Motion {kind}"
+        desc += f", moves {abs(m['synthetic_speed'][1]):.1f} m/s" if m.get("synthetic_speed") else ""
+        out[name] = dict(file="m2m:" + name, start=0.0, travel=bool(m["travels"]), loop=bool(m["loop"]),
+                         cycle=bool(m["loop"]), source="mesh2motion",
+                         tags=" ".join([" ".join(words), extra, " ".join(m.get("tags", [])), "mesh2motion"]).strip(),
+                         desc=desc + ")")
+    return out
+
+
+for _k, _v in _m2m_moves().items():
+    MOVES.setdefault(_k if _k not in MOVES else _k + "_m2m", _v)
 CUSTOM_DIR = os.path.join(os.environ.get("PREVIZ_DATA", "/data"), "moves")
 NAME_OK = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
 
@@ -86,6 +116,8 @@ def get(name):
     for k in ("speed", "loop", "reverse", "duration", "skip"):
         if k in d:
             base[k] = d[k]
+    if "loop" in d and not d["loop"]:
+        base["cycle"] = False
     if "skip" in d:
         base["start"] = base["start"] + float(d["skip"])
     return base
@@ -96,7 +128,10 @@ def exists(name):
 
 
 def path(name):
-    return os.path.join(MOCAP, get(name)["file"])
+    f = get(name)["file"]
+    if f.startswith("m2m:"):
+        return os.path.join(M2M_DIR, "human.npz") + "#" + f[4:]
+    return os.path.join(MOCAP, f)
 
 
 def save_custom(d):

@@ -1,0 +1,3589 @@
+{
+"names": [
+"Hips",
+"Head",
+"HeadEnd",
+"LeftUpLeg",
+"LeftLeg",
+"LeftFoot",
+"LeftToeBase",
+"LeftToeEnd",
+"RightUpLeg",
+"RightLeg",
+"RightFoot",
+"RightToeBase",
+"RightToeEnd",
+"LeftArm",
+"LeftForeArm",
+"LeftHand",
+"RightArm",
+"RightForeArm",
+"RightHand",
+"Neck",
+"Chest"
+],
+"hands": [
+[
+"hand_r",
+"thumb_01_r",
+"thumb_02_r",
+"thumb_03_r",
+"thumb_04_leaf_r",
+"index_01_r",
+"index_02_r",
+"index_03_r",
+"index_04_leaf_r",
+"middle_01_r",
+"middle_02_r",
+"middle_03_r",
+"middle_04_leaf_r",
+"ring_01_r",
+"ring_02_r",
+"ring_03_r",
+"ring_04_leaf_r",
+"pinky_01_r",
+"pinky_02_r",
+"pinky_03_r",
+"pinky_04_leaf_r"
+],
+[
+"hand_l",
+"thumb_01_l",
+"thumb_02_l",
+"thumb_03_l",
+"thumb_04_leaf_l",
+"index_01_l",
+"index_02_l",
+"index_03_l",
+"index_04_leaf_l",
+"middle_01_l",
+"middle_02_l",
+"middle_03_l",
+"middle_04_leaf_l",
+"ring_01_l",
+"ring_02_l",
+"ring_03_l",
+"ring_04_leaf_l",
+"pinky_01_l",
+"pinky_02_l",
+"pinky_03_l",
+"pinky_04_leaf_l"
+]
+],
+"moves": {
+"attack_ground_pound": {
+"source": "Attack_Ground_Pound",
+"tags": [
+"abilities"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 72,
+"duration": 2.958,
+"travels": false,
+"synthetic_speed": null
+},
+"consume_item": {
+"source": "Consume Item",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 100,
+"duration": 4.125,
+"travels": false,
+"synthetic_speed": null
+},
+"flying_forward_super": {
+"source": "Flying Forward Super",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 11,
+"duration": 0.417,
+"travels": false,
+"synthetic_speed": null
+},
+"flying_forward": {
+"source": "Flying Forward",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 11,
+"duration": 0.417,
+"travels": false,
+"synthetic_speed": null
+},
+"glide": {
+"source": "Glide",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 19,
+"duration": 0.75,
+"travels": false,
+"synthetic_speed": null
+},
+"levitate_entrance": {
+"source": "Levitate Entrance",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": false,
+"synthetic_speed": null
+},
+"levitate_idle": {
+"source": "Levitate Idle",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": false,
+"synthetic_speed": null
+},
+"power_burst": {
+"source": "Power_Burst",
+"tags": [
+"abilities"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 102,
+"duration": 4.208,
+"travels": false,
+"synthetic_speed": null
+},
+"power_up": {
+"source": "Power Up",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 17,
+"duration": 0.667,
+"travels": false,
+"synthetic_speed": null
+},
+"spell_simple_enter": {
+"source": "Spell_Simple_Enter",
+"tags": [
+"abilities",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 16,
+"duration": 0.625,
+"travels": false,
+"synthetic_speed": null
+},
+"spell_simple_exit": {
+"source": "Spell_Simple_Exit",
+"tags": [
+"abilities",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 13,
+"duration": 0.5,
+"travels": false,
+"synthetic_speed": null
+},
+"spell_simple_idle": {
+"source": "Spell_Simple_Idle",
+"tags": [
+"abilities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 64,
+"duration": 2.625,
+"travels": false,
+"synthetic_speed": null
+},
+"spell_simple_shoot": {
+"source": "Spell_Simple_Shoot",
+"tags": [
+"abilities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 15,
+"duration": 0.583,
+"travels": false,
+"synthetic_speed": null
+},
+"two_hand_blast": {
+"source": "Two-hand Blast",
+"tags": [
+"abilities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 11,
+"duration": 0.417,
+"travels": false,
+"synthetic_speed": null
+},
+"burpee": {
+"source": "Burpee",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 80,
+"duration": 3.292,
+"travels": false,
+"synthetic_speed": null
+},
+"chest_open": {
+"source": "Chest_Open",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"chop_tree": {
+"source": "Chop_Tree",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 23,
+"duration": 0.917,
+"travels": false,
+"synthetic_speed": null
+},
+"chop_wood": {
+"source": "Chop_Wood",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"consume": {
+"source": "Consume",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 32,
+"duration": 1.292,
+"travels": false,
+"synthetic_speed": null
+},
+"drumming": {
+"source": "Drumming",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 97,
+"duration": 4.0,
+"travels": false,
+"synthetic_speed": null
+},
+"farm_harvest": {
+"source": "Farm_Harvest",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 56,
+"duration": 2.292,
+"travels": false,
+"synthetic_speed": null
+},
+"farm_plantseed": {
+"source": "Farm_PlantSeed",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 67,
+"duration": 2.75,
+"travels": false,
+"synthetic_speed": null
+},
+"farm_watering": {
+"source": "Farm_Watering",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 92,
+"duration": 3.792,
+"travels": false,
+"synthetic_speed": null
+},
+"fixing_kneeling": {
+"source": "Fixing_Kneeling",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 156,
+"duration": 6.458,
+"travels": false,
+"synthetic_speed": null
+},
+"guitar_playing": {
+"source": "Guitar_Playing",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 96,
+"duration": 3.958,
+"travels": false,
+"synthetic_speed": null
+},
+"hammering": {
+"source": "Hammering",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": false,
+"synthetic_speed": null
+},
+"interact": {
+"source": "Interact",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"jumping_jacks": {
+"source": "Jumping Jacks",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 31,
+"duration": 1.25,
+"travels": false,
+"synthetic_speed": null
+},
+"knock": {
+"source": "Knock",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 70,
+"duration": 2.875,
+"travels": false,
+"synthetic_speed": null
+},
+"mining": {
+"source": "Mining",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 36,
+"duration": 1.458,
+"travels": false,
+"synthetic_speed": null
+},
+"open_door": {
+"source": "Open Door",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 110,
+"duration": 4.542,
+"travels": false,
+"synthetic_speed": null
+},
+"pick_up": {
+"source": "Pick Up",
+"tags": [
+"activities"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 57,
+"duration": 2.333,
+"travels": false,
+"synthetic_speed": null
+},
+"pickup_table": {
+"source": "PickUp_Table",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": false,
+"synthetic_speed": null
+},
+"push": {
+"source": "Push",
+"tags": [
+"activities",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 80,
+"duration": 3.292,
+"travels": false,
+"synthetic_speed": null
+},
+"pushup": {
+"source": "Pushup",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 38,
+"duration": 1.542,
+"travels": false,
+"synthetic_speed": null
+},
+"rope_pull": {
+"source": "Rope Pull",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"shovel_dig": {
+"source": "Shovel Dig",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 99,
+"duration": 4.083,
+"travels": false,
+"synthetic_speed": null
+},
+"sitting_writing": {
+"source": "Sitting Writing",
+"tags": [
+"activities"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 96,
+"duration": 3.958,
+"travels": false,
+"synthetic_speed": null
+},
+"throw_object": {
+"source": "Throw Object",
+"tags": [
+"activities"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 45,
+"duration": 1.833,
+"travels": false,
+"synthetic_speed": null
+},
+"rest_pose": {
+"source": "Rest Pose",
+"tags": [],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 9,
+"duration": 0.333,
+"travels": false,
+"synthetic_speed": null
+},
+"defend": {
+"source": "Defend",
+"tags": [
+"combat",
+"defense"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 23,
+"duration": 0.917,
+"travels": false,
+"synthetic_speed": null
+},
+"dodge_back": {
+"source": "Dodge_back",
+"tags": [
+"combat",
+"defense"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": false,
+"synthetic_speed": null
+},
+"dodge_back_rm": {
+"source": "Dodge_back_RM",
+"tags": [
+"combat",
+"defense"
+],
+"loop": true,
+"root_motion": true,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": true,
+"synthetic_speed": null
+},
+"dodge_left": {
+"source": "Dodge_left",
+"tags": [
+"combat",
+"defense"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": false,
+"synthetic_speed": null
+},
+"dodge_left_rm": {
+"source": "Dodge_left_RM",
+"tags": [
+"combat",
+"defense"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": true,
+"synthetic_speed": null
+},
+"dodge_right": {
+"source": "Dodge_right",
+"tags": [
+"combat",
+"defense"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": false,
+"synthetic_speed": null
+},
+"dodge_right_rm": {
+"source": "Dodge_right_RM",
+"tags": [
+"combat",
+"defense"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": true,
+"synthetic_speed": null
+},
+"idle_shield_break": {
+"source": "Idle_Shield_Break",
+"tags": [
+"combat",
+"defense",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 26,
+"duration": 1.042,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_shield": {
+"source": "Idle_Shield",
+"tags": [
+"combat",
+"defense",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"shield_oneshot": {
+"source": "Shield_OneShot",
+"tags": [
+"combat",
+"defense",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_block": {
+"source": "Sword_Block",
+"tags": [
+"combat",
+"defense",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 30,
+"duration": 1.208,
+"travels": false,
+"synthetic_speed": null
+},
+"dagger_stab": {
+"source": "Dagger Stab",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 35,
+"duration": 1.417,
+"travels": false,
+"synthetic_speed": null
+},
+"dual_wield_combo": {
+"source": "Dual_Wield_Combo",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 54,
+"duration": 2.208,
+"travels": false,
+"synthetic_speed": null
+},
+"dual_wield_cross_slash": {
+"source": "Dual_Wield_Cross_Slash",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_sword": {
+"source": "Idle_Sword",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 50,
+"duration": 2.042,
+"travels": false,
+"synthetic_speed": null
+},
+"attack_jump": {
+"source": "Attack_Jump",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 59,
+"duration": 2.417,
+"travels": false,
+"synthetic_speed": null
+},
+"one_hand_slash_combo": {
+"source": "One_Hand_Slash_Combo",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 43,
+"duration": 1.75,
+"travels": false,
+"synthetic_speed": null
+},
+"one_hand_weapon_idle": {
+"source": "One Hand Weapon Idle",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 63,
+"duration": 2.583,
+"travels": false,
+"synthetic_speed": null
+},
+"polearm_idle": {
+"source": "Polearm Idle",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 63,
+"duration": 2.583,
+"travels": false,
+"synthetic_speed": null
+},
+"polearm_run": {
+"source": "Polearm_Run",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": true,
+"synthetic_speed": [
+0.001,
+3.329
+]
+},
+"shield_dash_rm": {
+"source": "Shield_Dash_RM",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 27,
+"duration": 1.083,
+"travels": true,
+"synthetic_speed": null
+},
+"spear_thrust": {
+"source": "Spear_Thrust",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"staff_combo": {
+"source": "Staff_Combo",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 72,
+"duration": 2.958,
+"travels": false,
+"synthetic_speed": null
+},
+"staff_spin": {
+"source": "Staff_Spin",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_attack_air_vertical": {
+"source": "Sword_Attack_Air_Vertical",
+"tags": [
+"combat",
+"melee"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 117,
+"duration": 4.833,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_attack": {
+"source": "Sword_Attack",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 46,
+"duration": 1.875,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_attack_rm": {
+"source": "Sword_Attack_RM",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": true,
+"root_motion": true,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": true,
+"synthetic_speed": null
+},
+"sword_dash_rm": {
+"source": "Sword_Dash_RM",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": true,
+"root_motion": true,
+"fps": 24.0,
+"frames": 39,
+"duration": 1.583,
+"travels": true,
+"synthetic_speed": null
+},
+"sword_regular_a_rec": {
+"source": "Sword_Regular_A_Rec",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 23,
+"duration": 0.917,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_regular_a": {
+"source": "Sword_Regular_A",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 11,
+"duration": 0.417,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_regular_b_rec": {
+"source": "Sword_Regular_B_Rec",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_regular_b": {
+"source": "Sword_Regular_B",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 14,
+"duration": 0.542,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_regular_c": {
+"source": "Sword_Regular_C",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": false,
+"synthetic_speed": null
+},
+"sword_regular_c_rm": {
+"source": "Sword_Regular_C_RM",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": true,
+"synthetic_speed": null
+},
+"sword_regular_combo": {
+"source": "Sword_Regular_Combo",
+"tags": [
+"combat",
+"melee",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 72,
+"duration": 2.958,
+"travels": false,
+"synthetic_speed": null
+},
+"two_handed_horizontal_swing": {
+"source": "Two_Handed_Horizontal_Swing",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"two_handed_overhead_slam": {
+"source": "Two_Handed_Overhead_Slam",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 44,
+"duration": 1.792,
+"travels": false,
+"synthetic_speed": null
+},
+"weapon_block": {
+"source": "Weapon_Block",
+"tags": [
+"combat",
+"melee"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 46,
+"duration": 1.875,
+"travels": false,
+"synthetic_speed": null
+},
+"weapon_draw": {
+"source": "Weapon_Draw",
+"tags": [
+"combat",
+"melee"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 37,
+"duration": 1.5,
+"travels": false,
+"synthetic_speed": null
+},
+"bow_pull_hold": {
+"source": "Bow Pull Hold",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"bow_pull_back": {
+"source": "Bow Pull Back",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 61,
+"duration": 2.5,
+"travels": false,
+"synthetic_speed": null
+},
+"bow_release": {
+"source": "Bow Release",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 25,
+"duration": 1.0,
+"travels": false,
+"synthetic_speed": null
+},
+"bow": {
+"source": "Bow",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 89,
+"duration": 3.667,
+"travels": false,
+"synthetic_speed": null
+},
+"grenade_throw": {
+"source": "Grenade_Throw",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": false,
+"synthetic_speed": null
+},
+"knife_throw": {
+"source": "Knife_Throw",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 29,
+"duration": 1.167,
+"travels": false,
+"synthetic_speed": null
+},
+"overhandthrow": {
+"source": "OverhandThrow",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 32,
+"duration": 1.292,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_aim_down": {
+"source": "Pistol_Aim_Down",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 4,
+"duration": 0.125,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_aim_neutral": {
+"source": "Pistol_Aim_Neutral",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 4,
+"duration": 0.125,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_aim_up": {
+"source": "Pistol_Aim_Up",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 4,
+"duration": 0.125,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_fire": {
+"source": "Pistol Fire",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_idle_aim": {
+"source": "Pistol_Idle_Aim",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_idle": {
+"source": "Pistol_Idle",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 50,
+"duration": 2.042,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_prone": {
+"source": "Pistol_Prone",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_reload_2": {
+"source": "Pistol_Reload_2",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 50,
+"duration": 2.042,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_reload": {
+"source": "Pistol_Reload",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 61,
+"duration": 2.5,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_shoot": {
+"source": "Pistol_Shoot",
+"tags": [
+"combat",
+"ranged",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 19,
+"duration": 0.75,
+"travels": false,
+"synthetic_speed": null
+},
+"pistol_walk": {
+"source": "Pistol Walk",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 32,
+"duration": 1.292,
+"travels": true,
+"synthetic_speed": [
+0.001,
+1.091
+]
+},
+"rifle_fire": {
+"source": "Rifle_Fire",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 30,
+"duration": 1.208,
+"travels": false,
+"synthetic_speed": null
+},
+"rifle_idle": {
+"source": "Rifle_Idle",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": false,
+"synthetic_speed": null
+},
+"rifle_reload": {
+"source": "Rifle_Reload",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 66,
+"duration": 2.708,
+"travels": false,
+"synthetic_speed": null
+},
+"rifle_run": {
+"source": "Rifle_Run",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": true,
+"synthetic_speed": [
+-0.001,
+3.374
+]
+},
+"rifle_walk": {
+"source": "Rifle_Walk",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 32,
+"duration": 1.292,
+"travels": true,
+"synthetic_speed": [
+-0.001,
+1.075
+]
+},
+"spear_throw": {
+"source": "Spear_Throw",
+"tags": [
+"combat",
+"ranged"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"death_a": {
+"source": "Death_A",
+"tags": [
+"combat",
+"reactions"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 111,
+"duration": 4.583,
+"travels": true,
+"synthetic_speed": null
+},
+"death_b": {
+"source": "Death_B",
+"tags": [
+"combat",
+"reactions"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 49,
+"duration": 2.0,
+"travels": false,
+"synthetic_speed": null
+},
+"death_c": {
+"source": "Death_C",
+"tags": [
+"combat",
+"reactions"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 61,
+"duration": 2.5,
+"travels": false,
+"synthetic_speed": null
+},
+"death_d": {
+"source": "Death_D",
+"tags": [
+"combat",
+"reactions",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 53,
+"duration": 2.167,
+"travels": true,
+"synthetic_speed": null
+},
+"spin_death": {
+"source": "Spin_Death",
+"tags": [
+"combat",
+"reactions"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 119,
+"duration": 4.917,
+"travels": true,
+"synthetic_speed": null
+},
+"dizzy": {
+"source": "Dizzy",
+"tags": [
+"combat",
+"reactions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 58,
+"duration": 2.375,
+"travels": false,
+"synthetic_speed": null
+},
+"hit_chest": {
+"source": "Hit_Chest",
+"tags": [
+"combat",
+"reactions",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 10,
+"duration": 0.375,
+"travels": false,
+"synthetic_speed": null
+},
+"hit_head": {
+"source": "Hit_Head",
+"tags": [
+"combat",
+"reactions",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 13,
+"duration": 0.5,
+"travels": false,
+"synthetic_speed": null
+},
+"hit_knockback": {
+"source": "Hit_Knockback",
+"tags": [
+"combat",
+"reactions",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": false,
+"synthetic_speed": null
+},
+"hit_knockback_rm": {
+"source": "Hit_Knockback_RM",
+"tags": [
+"combat",
+"reactions",
+"quaternius"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 16,
+"duration": 0.625,
+"travels": true,
+"synthetic_speed": null
+},
+"laytoidle": {
+"source": "LayToIdle",
+"tags": [
+"combat",
+"reactions",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 38,
+"duration": 1.542,
+"travels": false,
+"synthetic_speed": null
+},
+"fighting_idle": {
+"source": "Fighting Idle",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"fighting_left_jab": {
+"source": "Fighting Left Jab",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 22,
+"duration": 0.875,
+"travels": false,
+"synthetic_speed": null
+},
+"fighting_right_jab": {
+"source": "Fighting Right Jab",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 21,
+"duration": 0.833,
+"travels": false,
+"synthetic_speed": null
+},
+"kick_front": {
+"source": "Kick Front",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"kick_roundhouse": {
+"source": "Kick Roundhouse",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"kick_side": {
+"source": "Kick Side",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": false,
+"synthetic_speed": null
+},
+"kick_spin": {
+"source": "Kick_Spin",
+"tags": [
+"combat",
+"unarmed"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 46,
+"duration": 1.875,
+"travels": false,
+"synthetic_speed": null
+},
+"melee_hook_rec": {
+"source": "Melee_Hook_Rec",
+"tags": [
+"combat",
+"unarmed",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 15,
+"duration": 0.583,
+"travels": false,
+"synthetic_speed": null
+},
+"melee_hook": {
+"source": "Melee_Hook",
+"tags": [
+"combat",
+"unarmed",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 12,
+"duration": 0.458,
+"travels": false,
+"synthetic_speed": null
+},
+"punch_cross": {
+"source": "Punch_Cross",
+"tags": [
+"combat",
+"unarmed",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 30,
+"duration": 1.208,
+"travels": false,
+"synthetic_speed": null
+},
+"punch_jab": {
+"source": "Punch_Jab",
+"tags": [
+"combat",
+"unarmed",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 26,
+"duration": 1.042,
+"travels": false,
+"synthetic_speed": null
+},
+"clapping": {
+"source": "Clapping",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 36,
+"duration": 1.458,
+"travels": false,
+"synthetic_speed": null
+},
+"dab": {
+"source": "Dab",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 47,
+"duration": 1.917,
+"travels": false,
+"synthetic_speed": null
+},
+"dance_arm_pump": {
+"source": "Dance_Arm_Pump",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 48,
+"duration": 1.958,
+"travels": false,
+"synthetic_speed": null
+},
+"dance_body_roll": {
+"source": "Dance Body Roll",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 155,
+"duration": 6.417,
+"travels": false,
+"synthetic_speed": null
+},
+"dance_charleston": {
+"source": "Dance Charleston",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 55,
+"duration": 2.25,
+"travels": false,
+"synthetic_speed": null
+},
+"dance_reach_hip": {
+"source": "Dance Reach Hip",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 61,
+"duration": 2.5,
+"travels": false,
+"synthetic_speed": null
+},
+"dance_simple": {
+"source": "Dance_Simple",
+"tags": [
+"emotes",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 30,
+"duration": 1.208,
+"travels": false,
+"synthetic_speed": null
+},
+"greeting": {
+"source": "Greeting",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 119,
+"duration": 4.917,
+"travels": false,
+"synthetic_speed": null
+},
+"head_nod": {
+"source": "Head Nod",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": false,
+"synthetic_speed": null
+},
+"moonwalk": {
+"source": "Moonwalk",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": false,
+"synthetic_speed": null
+},
+"singing": {
+"source": "Singing",
+"tags": [
+"emotes"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 96,
+"duration": 3.958,
+"travels": false,
+"synthetic_speed": null
+},
+"yes": {
+"source": "Yes",
+"tags": [
+"emotes",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"angry": {
+"source": "Angry",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 19,
+"duration": 0.75,
+"travels": false,
+"synthetic_speed": null
+},
+"confused": {
+"source": "Confused",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 69,
+"duration": 2.833,
+"travels": false,
+"synthetic_speed": null
+},
+"reject": {
+"source": "Reject",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 90,
+"duration": 3.708,
+"travels": false,
+"synthetic_speed": null
+},
+"shivering": {
+"source": "Shivering",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 5,
+"duration": 0.167,
+"travels": false,
+"synthetic_speed": null
+},
+"sit_ground_crying": {
+"source": "Sit_Ground_Crying",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"tired_hunched": {
+"source": "Tired Hunched",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": false,
+"synthetic_speed": null
+},
+"kneeling_tired": {
+"source": "Kneeling Tired",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 19,
+"duration": 0.75,
+"travels": false,
+"synthetic_speed": null
+},
+"victory_fist_pump": {
+"source": "Victory Fist Pump",
+"tags": [
+"emotions"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"victory": {
+"source": "Victory",
+"tags": [
+"emotions"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 45,
+"duration": 1.833,
+"travels": false,
+"synthetic_speed": null
+},
+"crouch_idle": {
+"source": "Crouch_Idle",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 88,
+"duration": 3.625,
+"travels": false,
+"synthetic_speed": null
+},
+"driving": {
+"source": "Driving",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 49,
+"duration": 2.0,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_a": {
+"source": "Idle_A",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 75,
+"duration": 3.083,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_foldarms": {
+"source": "Idle_FoldArms",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_hurt": {
+"source": "Idle Hurt",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_lantern": {
+"source": "Idle_Lantern",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_listening": {
+"source": "Idle Listening",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_rail_call": {
+"source": "Idle_Rail_Call",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_rail": {
+"source": "Idle_Rail",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_shakeoff": {
+"source": "Idle_ShakeOff",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_subtle": {
+"source": "Idle_Subtle",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 62,
+"duration": 2.542,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_talking": {
+"source": "Idle_Talking",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 88,
+"duration": 3.625,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_talkingphone": {
+"source": "Idle_TalkingPhone",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 70,
+"duration": 2.875,
+"travels": false,
+"synthetic_speed": null
+},
+"idle_torch": {
+"source": "Idle_Torch",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 38,
+"duration": 1.542,
+"travels": false,
+"synthetic_speed": null
+},
+"kneel": {
+"source": "Kneel",
+"tags": [
+"idles"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 71,
+"duration": 2.917,
+"travels": false,
+"synthetic_speed": null
+},
+"meditate": {
+"source": "Meditate",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 35,
+"duration": 1.417,
+"travels": false,
+"synthetic_speed": null
+},
+"mount_idle": {
+"source": "Mount_Idle",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 90,
+"duration": 3.708,
+"travels": false,
+"synthetic_speed": null
+},
+"pray": {
+"source": "Pray",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 96,
+"duration": 3.958,
+"travels": false,
+"synthetic_speed": null
+},
+"sit_ground_idle": {
+"source": "Sit_Ground_Idle",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 72,
+"duration": 2.958,
+"travels": false,
+"synthetic_speed": null
+},
+"sitting_enter": {
+"source": "Sitting_Enter",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"sitting_exit": {
+"source": "Sitting_Exit",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 32,
+"duration": 1.292,
+"travels": false,
+"synthetic_speed": null
+},
+"sitting_idle": {
+"source": "Sitting_Idle",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 50,
+"duration": 2.042,
+"travels": false,
+"synthetic_speed": null
+},
+"sitting_talking": {
+"source": "Sitting_Talking",
+"tags": [
+"idles",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 88,
+"duration": 3.625,
+"travels": false,
+"synthetic_speed": null
+},
+"sleeping": {
+"source": "Sleeping",
+"tags": [
+"idles"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 39,
+"duration": 1.583,
+"travels": false,
+"synthetic_speed": null
+},
+"backflip": {
+"source": "Backflip",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 61,
+"duration": 2.5,
+"travels": false,
+"synthetic_speed": null
+},
+"climb_ladder": {
+"source": "Climb Ladder",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 87,
+"duration": 3.583,
+"travels": false,
+"synthetic_speed": null
+},
+"pipe_climb": {
+"source": "Pipe Climb",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 45,
+"duration": 1.833,
+"travels": false,
+"synthetic_speed": null
+},
+"climb_wall": {
+"source": "Climb Wall",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 50,
+"duration": 2.042,
+"travels": false,
+"synthetic_speed": null
+},
+"climbup_1m_rm": {
+"source": "ClimbUp_1m_RM",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 16,
+"duration": 0.625,
+"travels": true,
+"synthetic_speed": null
+},
+"crawl_rm": {
+"source": "Crawl RM",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": true,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": true,
+"synthetic_speed": null
+},
+"crawl": {
+"source": "Crawl",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": false,
+"synthetic_speed": null
+},
+"crouch_walk": {
+"source": "Crouch_Walk",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": true,
+"synthetic_speed": [
+0.002,
+0.571
+]
+},
+"drunk_walk": {
+"source": "Drunk Walk",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": true,
+"synthetic_speed": [
+0.001,
+0.676
+]
+},
+"freefall": {
+"source": "Freefall",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 36,
+"duration": 1.458,
+"travels": false,
+"synthetic_speed": null
+},
+"jog": {
+"source": "Jog",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 29,
+"duration": 1.167,
+"travels": true,
+"synthetic_speed": [
+-0.003,
+4.718
+]
+},
+"jump_2": {
+"source": "Jump_2",
+"tags": [
+"locomotion"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": false,
+"synthetic_speed": null
+},
+"jump_2_rm": {
+"source": "Jump_2_RM",
+"tags": [
+"locomotion"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": false,
+"synthetic_speed": null
+},
+"jump_air": {
+"source": "Jump_air",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 75,
+"duration": 3.083,
+"travels": false,
+"synthetic_speed": null
+},
+"jump_land": {
+"source": "Jump_Land",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 39,
+"duration": 1.583,
+"travels": false,
+"synthetic_speed": null
+},
+"run_jump": {
+"source": "Run Jump",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 30,
+"duration": 1.208,
+"travels": false,
+"synthetic_speed": null
+},
+"jump_start": {
+"source": "Jump_Start",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 41,
+"duration": 1.667,
+"travels": false,
+"synthetic_speed": null
+},
+"ladder_idle": {
+"source": "Ladder_Idle",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 60,
+"duration": 2.458,
+"travels": false,
+"synthetic_speed": null
+},
+"land_three_point": {
+"source": "Land_Three_Point",
+"tags": [
+"locomotion"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 36,
+"duration": 1.458,
+"travels": true,
+"synthetic_speed": null
+},
+"ledge_climb_up": {
+"source": "Ledge Climb Up",
+"tags": [
+"locomotion"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 84,
+"duration": 3.458,
+"travels": false,
+"synthetic_speed": null
+},
+"ledge_hang": {
+"source": "Ledge Hang",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 45,
+"duration": 1.833,
+"travels": false,
+"synthetic_speed": null
+},
+"ninjajump_idle": {
+"source": "NinjaJump_Idle",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 48,
+"duration": 1.958,
+"travels": false,
+"synthetic_speed": null
+},
+"ninjajump_land": {
+"source": "NinjaJump_Land",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 31,
+"duration": 1.25,
+"travels": false,
+"synthetic_speed": null
+},
+"ninjajump_start": {
+"source": "NinjaJump_Start",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": false,
+"synthetic_speed": null
+},
+"roll": {
+"source": "Roll",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 45,
+"duration": 1.833,
+"travels": false,
+"synthetic_speed": null
+},
+"roll_rm": {
+"source": "Roll_RM",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": true,
+"fps": 24.0,
+"frames": 45,
+"duration": 1.833,
+"travels": true,
+"synthetic_speed": null
+},
+"rope_hang": {
+"source": "Rope_Hang",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 72,
+"duration": 2.958,
+"travels": false,
+"synthetic_speed": null
+},
+"rope_swing": {
+"source": "Rope Swing",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 49,
+"duration": 2.0,
+"travels": true,
+"synthetic_speed": [
+0.025,
+3.432
+]
+},
+"run_anime": {
+"source": "Run_Anime",
+"tags": [
+"locomotion"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 18,
+"duration": 0.708,
+"travels": false,
+"synthetic_speed": null
+},
+"run_female": {
+"source": "Run_Female",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 21,
+"duration": 0.833,
+"travels": true,
+"synthetic_speed": [
+0.028,
+3.264
+]
+},
+"run_stealth": {
+"source": "Run_Stealth",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 13,
+"duration": 0.5,
+"travels": false,
+"synthetic_speed": null
+},
+"slide_exit": {
+"source": "Slide_Exit",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 13,
+"duration": 0.5,
+"travels": false,
+"synthetic_speed": null
+},
+"slide_start": {
+"source": "Slide_Start",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": false,
+"synthetic_speed": null
+},
+"slide": {
+"source": "Slide",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 48,
+"duration": 1.958,
+"travels": false,
+"synthetic_speed": null
+},
+"sprint": {
+"source": "Sprint",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 20,
+"duration": 0.792,
+"travels": true,
+"synthetic_speed": [
+-0.002,
+7.125
+]
+},
+"strafe_left": {
+"source": "Strafe_left",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": true,
+"synthetic_speed": [
+-0.643,
+0.018
+]
+},
+"strafe_right": {
+"source": "Strafe_right",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": true,
+"synthetic_speed": [
+0.26,
+0.02
+]
+},
+"swim_2": {
+"source": "Swim_2",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 49,
+"duration": 2.0,
+"travels": false,
+"synthetic_speed": null
+},
+"swim_fwd": {
+"source": "Swim_Fwd",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": false,
+"synthetic_speed": null
+},
+"swim_idle": {
+"source": "Swim_Idle",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 100,
+"duration": 4.125,
+"travels": true,
+"synthetic_speed": [
+0.062,
+0.444
+]
+},
+"walk_texting": {
+"source": "Walk_Texting",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 28,
+"duration": 1.125,
+"travels": true,
+"synthetic_speed": [
+0.0,
+0.802
+]
+},
+"walk_tightrope": {
+"source": "Walk_Tightrope",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 56,
+"duration": 2.292,
+"travels": true,
+"synthetic_speed": [
+0.034,
+0.43
+]
+},
+"fall_tumbling": {
+"source": "Fall_Tumbling",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 37,
+"duration": 1.5,
+"travels": false,
+"synthetic_speed": null
+},
+"walk_backwards": {
+"source": "Walk_Backwards",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 24,
+"duration": 0.958,
+"travels": true,
+"synthetic_speed": [
+-0.001,
+-0.898
+]
+},
+"walk_carry": {
+"source": "Walk_Carry",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 48,
+"duration": 1.958,
+"travels": true,
+"synthetic_speed": [
+-0.001,
+0.654
+]
+},
+"walk_cautious": {
+"source": "Walk_Cautious",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 44,
+"duration": 1.792,
+"travels": true,
+"synthetic_speed": [
+-0.015,
+0.409
+]
+},
+"walk_female": {
+"source": "Walk_Female",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": true,
+"synthetic_speed": [
+0.002,
+0.958
+]
+},
+"walk_formal": {
+"source": "Walk_Formal",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": true,
+"synthetic_speed": [
+-0.001,
+0.777
+]
+},
+"walk_happy": {
+"source": "Walk_Happy",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 26,
+"duration": 1.042,
+"travels": true,
+"synthetic_speed": [
+0.005,
+1.299
+]
+},
+"walk_injured": {
+"source": "Walk Injured",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": true,
+"synthetic_speed": [
+0.0,
+0.589
+]
+},
+"walk_large": {
+"source": "Walk_Large",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 35,
+"duration": 1.417,
+"travels": true,
+"synthetic_speed": [
+0.005,
+0.683
+]
+},
+"walk_relaxed": {
+"source": "Walk_Relaxed",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 34,
+"duration": 1.375,
+"travels": true,
+"synthetic_speed": [
+0.001,
+0.906
+]
+},
+"walk_stealth": {
+"source": "Walk_Stealth",
+"tags": [
+"locomotion"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 36,
+"duration": 1.458,
+"travels": true,
+"synthetic_speed": [
+0.045,
+1.032
+]
+},
+"walk": {
+"source": "Walk",
+"tags": [
+"locomotion",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 40,
+"duration": 1.625,
+"travels": true,
+"synthetic_speed": [
+0.002,
+0.782
+]
+},
+"wall_run": {
+"source": "Wall_Run",
+"tags": [
+"locomotion"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 18,
+"duration": 0.708,
+"travels": false,
+"synthetic_speed": null
+},
+"zombie_idle": {
+"source": "Zombie_Idle",
+"tags": [
+"zombie",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 32,
+"duration": 1.292,
+"travels": false,
+"synthetic_speed": null
+},
+"zombie_idle_crouch": {
+"source": "Zombie_Idle_Crouch",
+"tags": [
+"zombie"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 72,
+"duration": 2.958,
+"travels": false,
+"synthetic_speed": null
+},
+"zombie_rise": {
+"source": "Zombie_Rise",
+"tags": [
+"zombie"
+],
+"loop": false,
+"root_motion": false,
+"fps": 24.0,
+"frames": 91,
+"duration": 3.75,
+"travels": false,
+"synthetic_speed": null
+},
+"zombie_run": {
+"source": "Zombie Run",
+"tags": [
+"zombie"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 19,
+"duration": 0.75,
+"travels": true,
+"synthetic_speed": [
+0.001,
+4.411
+]
+},
+"zombie_scratch": {
+"source": "Zombie_Scratch",
+"tags": [
+"zombie",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 43,
+"duration": 1.75,
+"travels": false,
+"synthetic_speed": null
+},
+"zombie_walk_2": {
+"source": "Zombie_Walk_2",
+"tags": [
+"zombie"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 70,
+"duration": 2.875,
+"travels": true,
+"synthetic_speed": [
+-0.0,
+0.338
+]
+},
+"zombie_walk_3": {
+"source": "Zombie_Walk_3",
+"tags": [
+"zombie"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 50,
+"duration": 2.042,
+"travels": true,
+"synthetic_speed": [
+-0.001,
+0.563
+]
+},
+"zombie_walk": {
+"source": "Zombie_Walk",
+"tags": [
+"zombie",
+"quaternius"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 33,
+"duration": 1.333,
+"travels": true,
+"synthetic_speed": [
+-0.006,
+0.948
+]
+},
+"zombie_yell": {
+"source": "Zombie Yell",
+"tags": [
+"zombie"
+],
+"loop": true,
+"root_motion": false,
+"fps": 24.0,
+"frames": 89,
+"duration": 3.667,
+"travels": false,
+"synthetic_speed": null
+},
+"cheer_one_arm": {
+"source": "Cheer_One_arm",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 52,
+"duration": 0.85,
+"travels": false,
+"synthetic_speed": null
+},
+"cheering_two_hands": {
+"source": "Cheering_Two_Hands",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 38,
+"duration": 0.617,
+"travels": false,
+"synthetic_speed": null
+},
+"fishing_cast": {
+"source": "Fishing_Cast",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 60.0,
+"frames": 71,
+"duration": 1.167,
+"travels": false,
+"synthetic_speed": null
+},
+"fishing_catch": {
+"source": "Fishing_Catch",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 60.0,
+"frames": 55,
+"duration": 0.9,
+"travels": false,
+"synthetic_speed": null
+},
+"fishing_reel": {
+"source": "Fishing_Reel",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 35,
+"duration": 0.567,
+"travels": false,
+"synthetic_speed": null
+},
+"golf_drive": {
+"source": "Golf_Drive",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 60.0,
+"frames": 80,
+"duration": 1.317,
+"travels": false,
+"synthetic_speed": null
+},
+"golf_idle": {
+"source": "Golf_idle",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 30.0,
+"frames": 88,
+"duration": 2.9,
+"travels": false,
+"synthetic_speed": null
+},
+"help_one_arm": {
+"source": "Help_One_Arm",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 64,
+"duration": 1.05,
+"travels": false,
+"synthetic_speed": null
+},
+"help_two_arms": {
+"source": "Help_Two_Arms",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 38,
+"duration": 0.617,
+"travels": false,
+"synthetic_speed": null
+},
+"insult": {
+"source": "Insult",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 67,
+"duration": 1.1,
+"travels": false,
+"synthetic_speed": null
+},
+"kick_breach": {
+"source": "Kick_Breach",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 48,
+"duration": 0.783,
+"travels": true,
+"synthetic_speed": [
+0.047,
+0.737
+]
+},
+"salute": {
+"source": "Salute",
+"tags": [
+"motion-capture"
+],
+"loop": true,
+"root_motion": false,
+"fps": 60.0,
+"frames": 105,
+"duration": 1.733,
+"travels": false,
+"synthetic_speed": null
+},
+"turn_left_180": {
+"source": "Turn_Left_180",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 60.0,
+"frames": 60,
+"duration": 0.983,
+"travels": false,
+"synthetic_speed": null
+},
+"turn_left_90": {
+"source": "Turn_Left_90",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 60.0,
+"frames": 48,
+"duration": 0.783,
+"travels": false,
+"synthetic_speed": null
+},
+"turn_right_180": {
+"source": "Turn_Right_180",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 30.0,
+"frames": 96,
+"duration": 3.167,
+"travels": false,
+"synthetic_speed": null
+},
+"turn_right_90": {
+"source": "Turn_Right_90",
+"tags": [
+"motion-capture"
+],
+"loop": false,
+"root_motion": false,
+"fps": 60.0,
+"frames": 48,
+"duration": 0.783,
+"travels": false,
+"synthetic_speed": null
+}
+},
+"credit": "Mesh2Motion (mesh2motion.org) human animations, CC0 1.0"
+}

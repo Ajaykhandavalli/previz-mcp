@@ -25,6 +25,8 @@ POST /plan    {"recipe": {...}}   -> checks report (~20 s, no render)
 POST /render  {"recipe": {...}}   -> {"job": id}  (queued, one render at a time)
 POST /director/prompt {instruction, recipe, actor?, t?, history?, problems?, project?, provider?} -> {provider, request}
 POST /director/parse {completion}  -> {say, recipe, problems}  (the n8n proxy does the model call between)
+POST /clips/start {job, images:[{data: base64}], start, look, ...} -> {clip}  stage 2 final video (n8n makes it on WaveSpeed)
+GET  /clips[?job=] | /clips/defaults?job= | /clips/{clip} | /clips/{clip}/spec;  POST /clips/{clip}/status, /clips/{clip}/file?name=
 GET  /jobs/{id}              status, progress, report, file list
 GET  /files/{id}/{name}      a result file
 """
@@ -32,6 +34,7 @@ import ipaddress
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +46,7 @@ import uuid
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
-from . import assets, library, rig
+from . import assets, clips, library, rig
 from .sets import SETS
 
 DATA = os.environ.get("PREVIZ_DATA", "/data")
@@ -133,13 +136,13 @@ def _cleanup():
             continue
         try:
             st = _status(j) or {}
-            if st.get("status") in ("queued", "rendering"):
+            if st.get("status") in ("queued", "rendering", "making"):
                 continue
             age = now - float(st.get("finished") or os.path.getmtime(d))
             if age > KEEP_DAYS * 86400:
                 freed += _size(d); shutil.rmtree(d, ignore_errors=True); jobs_gone += 1
                 continue
-            if age > VIDEO_HOURS * 3600:
+            if age > VIDEO_HOURS * 3600 and not j.startswith("clip"):   # final videos stay until the folder goes
                 for root, dirs, files in os.walk(d):
                     for f in files:
                         if f.endswith(HEAVY):
@@ -325,12 +328,61 @@ def job_status(job: str):
 
 @app.get("/files/{job}/{name}")
 def files(job: str, name: str):
-    if not job.isalnum() or name not in FILES:
+    clip_file = job.startswith("clip") and (name in clips.SAVE_NAMES or re.fullmatch(r"ref_\d{1,2}\.(jpg|png|webp)", name))
+    if not job.isalnum() or not (name in FILES or clip_file):
         raise HTTPException(404, "not found")
     p = os.path.join(JOBS, job, name)
     if not os.path.exists(p):
         raise HTTPException(404, "not found")
     return FileResponse(p)
+
+
+# ---------------------------------------------------------------- stage 2: final video (clips.py; n8n does the paid calls)
+
+def _clip_call(fn, *a):
+    try:
+        return fn(JOBS, *a)
+    except clips.ClipError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/clips")
+def clips_list(job: str = ""):
+    return clips.list_clips(JOBS, job or None)
+
+
+@app.get("/clips/defaults")
+def clips_defaults(job: str, look: str = "", n: int = 1, start: str = "seedream", resolution: str = "768p"):
+    d = _clip_call(clips.default_prompts, job, look, max(1, min(8, n)), start)
+    d["estimate_usd"] = clips.estimate(d["duration"], resolution, start)
+    d["rates"] = clips.RATE
+    return d
+
+
+@app.post("/clips/start")
+def clips_start(body: dict):
+    return _clip_call(clips.start, body)
+
+
+@app.get("/clips/{clip}")
+def clips_get(clip: str):
+    return _clip_call(clips.get, clip)
+
+
+@app.get("/clips/{clip}/spec")
+def clips_spec(clip: str):
+    return _clip_call(clips.spec, clip)
+
+
+@app.post("/clips/{clip}/status")
+def clips_status(clip: str, body: dict):
+    return _clip_call(clips.status, clip, body)
+
+
+@app.post("/clips/{clip}/file")
+async def clips_file(clip: str, name: str, request: Request):
+    data = await request.body()
+    return _clip_call(clips.save_file, clip, name, data)
 
 
 @app.get("/poses")
@@ -404,7 +456,14 @@ def _shot_name(name):
     return name
 
 
-STATIC = {"three.module.min.js": "text/javascript", "OrbitControls.js": "text/javascript", "LICENSE-three.txt": "text/plain"}
+STATIC = {"three.module.min.js": "text/javascript", "OrbitControls.js": "text/javascript", "LICENSE-three.txt": "text/plain",
+          "GLTFLoader.js": "text/javascript", "BufferGeometryUtils.js": "text/javascript"}
+FIG_NAME = re.compile(r"^fig/([a-z0-9-]{2,40})\.glb$")
+
+
+def figures():
+    """Character bodies for the viewer (Mesh2Motion, CC0): {name: label} and the default order."""
+    return json.load(open(os.path.join(os.path.dirname(__file__), "m2m", "figures.json")))
 
 
 @app.get("/studio")
@@ -414,6 +473,10 @@ def studio(p: str = ""):
     here = os.path.dirname(__file__)
     if p.startswith("/static/"):
         name = p[len("/static/"):]
+        fm = FIG_NAME.match(name)
+        if fm and fm.group(1) in figures()["figures"]:
+            return Response(open(os.path.join(here, "m2m", "figures", fm.group(1) + ".glb"), "rb").read(),
+                            media_type="model/gltf-binary", headers={"Cache-Control": "public, max-age=86400"})
         if name not in STATIC:
             raise HTTPException(404, "not found")
         return Response(open(os.path.join(here, "static", name), "rb").read(), media_type=STATIC[name],
@@ -421,10 +484,17 @@ def studio(p: str = ""):
     return HTMLResponse(open(os.path.join(here, "studio.html")).read())
 
 
-@app.get("/static/{name}")
+@app.get("/static/{name:path}")
 def static_file(name: str):
-    """The studio's scripts, also at /static/<file> (what the n8n proxy asks for)."""
+    """The studio's scripts and character bodies, also at /static/<file> (what the n8n proxy asks for)."""
     return studio("/static/" + name)
+
+
+@app.get("/figures")
+def list_figures():
+    """Character bodies an actor can wear in the viewer ("figure" on an actor). Low-poly people from Mesh2Motion (CC0)."""
+    f = figures()
+    return dict(figures=[dict(name=k, label=v) for k, v in f["figures"].items()], defaults=f["defaults"], credit=f["credit"])
 
 
 @app.get("/moves/{name}")
