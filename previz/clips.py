@@ -252,11 +252,11 @@ def prompt_request(jobs, clip, body):
                                                ("a lit grey clay render with real body shapes, light and shadow:" if clay else
                                                 "grey depth with a coloured pose skeleton on each person:")},
                       {"type": "image_url", "image_url": {"url": urls["sheet"]}}]
-        if n == 1 and ai["provider"] == "wavespeed" and ok(urls.get("clay")):
+        if n == 1 and ai["provider"] == "wavespeed" and "minimax" in ai["model"] and ok(urls.get("clay")):
             parts += [{"type": "text", "text": "The guide video as a lit grey clay render (same camera, bodies and motion as the "
                                                "depth video that goes to H3 Lite):"},
                       {"type": "video_url", "video_url": {"url": urls["clay"]}}]
-        elif n == 1 and ai["provider"] == "wavespeed" and ok(urls.get("video")):
+        elif n == 1 and ai["provider"] == "wavespeed" and "minimax" in ai["model"] and ok(urls.get("video")):
             parts += [{"type": "text", "text": "The guide depth video itself (this exact video goes to H3 Lite):"},
                       {"type": "video_url", "video_url": {"url": urls["video"]}}]
     else:

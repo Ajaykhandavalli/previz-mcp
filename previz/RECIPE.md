@@ -58,7 +58,7 @@ A catalog set lists its objects and marks with `search_sets` (or GET /catalog/se
   weapons, reactions; real finger motion). Mesh2Motion cycles (walks, runs, idles) repeat smoothly when the
   move lasts longer than the clip; in-place walks and runs travel at the speed their feet show.
 - `figure`: the low-poly body Studio shows for the actor (GET /figures lists them, e.g. "psx-female-09" woman,
-  "psx-26-doctor", "psx-18-police"). It changes only the viewer; the guide videos keep the plain mannequin.
+  "psx-26-doctor", "psx-18-police"). Studio shows it and the guide videos render it (see guide_body below).
 
 ## fx
 `{"type": "explosion", "name": "blast", "at": [x, y], "t": 0.5, "size": 1.0, "car": true, "shake": true}`

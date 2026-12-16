@@ -123,7 +123,7 @@ pre{white-space:pre-wrap;background:var(--panel2);padding:8px;border-radius:6px;
     <div class="pane on" id="pane-scene"></div>
     <div class="pane" id="pane-director">
       <p class="muted">Tell the AI what should happen, by second. It rebuilds the shot and checks it. You can undo any change.</p>
-      <div class="row"><label>AI</label><select id="dModel"><option value="wavespeed">MiniMax M4 (WaveSpeed)</option><option value="openrouter">Grok 4.7 (OpenRouter)</option></select></div>
+      <div class="row"><label>AI</label><select id="dModel"><option value="wavespeed">MiniMax M4 (WaveSpeed)</option><option value="wavespeed|x-ai/grok-4.7">Grok 4.7 (WaveSpeed)</option><option value="openrouter">Grok 4.7 (OpenRouter)</option></select></div>
       <div class="row"><label>Model</label><input id="dModelId" placeholder="default (or any model id the service offers)" title="Any model id on the chosen service, e.g. minimax/minimax-m4, x-ai/grok-4.7, anthropic/claude-sonnet-5.5. Empty = default."></div>
       <div id="dLog"></div>
       <textarea id="dInput" rows="5" placeholder="e.g. From 1 s to 3 s Maya waves at the camera. At 3 s she walks to the window and arrives by 7 s. Camera pushes in slowly."></textarea>
@@ -1265,6 +1265,9 @@ function vidEst() {
   const ai = !$('vAI') || $('vAI').value !== 'mine';
   return Math.round((d * (res === '480p' ? 0.05 : 0.09) + (st === 'seedream' ? 0.04 : 0) + (ai ? 0.02 : 0)) * 100) / 100;
 }
+// the AI picker value is "service" or "service|model id"; the Model box (if filled) wins over the option's model
+function aiProv() { return $('dModel').value.split('|')[0]; }
+function aiModel() { return $('dModelId').value.trim() || $('dModel').value.split('|')[1] || undefined; }
 function dirModelName() { return $('dModelId').value.trim() || $('dModel').selectedOptions[0].textContent; }
 function renderVideo() {
   const j = S.vid.job, v = S.vid;
@@ -1374,7 +1377,7 @@ $('pane-video').addEventListener('click', async e => {
       b.disabled = true;
       const r = await apiPost('/clips/start', {job: v.job, images: v.images.map(i => ({data: i.data})), start: v.start, look: v.look, duration: v.dur,
         resolution: v.res, photo_prompt: v.photoP, video_prompt: v.videoP, shot: $('shotName').value || '',
-        ai: aiOn ? {on: true, provider: $('dModel').value, model: $('dModelId').value.trim() || undefined} : undefined,
+        ai: aiOn ? {on: true, provider: aiProv(), model: aiModel()} : undefined,
         direction: S.dir.history.filter(h => h.role === 'user').map(h => h.content).slice(-12)});
       status('Final video started', 'good'); vidShow(r.clip); vidList();
     } catch (er) { $('vStatus').innerHTML = `<div class="issue bad">${esc(er.message || er)}</div>`; }
@@ -1425,7 +1428,7 @@ async function direct(instruction) {
   const wait = dSay('a meta', `${who} is working on the shot…`);
   const t0 = Date.now(), tick = setInterval(() => { if (!wait.textContent.startsWith('Fixing')) wait.textContent = `${who} is working on the shot… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   const actor = (S.recipe.actors || [])[S.sel.actor];
-  const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined, provider: $('dModel').value, model: $('dModelId').value.trim() || undefined,
+  const base = {actor: actor && actor.name, t: +(S.frame / fps()).toFixed(2), project: S.project || undefined, provider: aiProv(), model: aiModel(),
                 history: S.dir.history.slice(-6)};
   try {
     let d = await dirAsk({...base, instruction, recipe: S.recipe}, wait);
