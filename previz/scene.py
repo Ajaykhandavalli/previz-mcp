@@ -21,7 +21,7 @@ from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 from PIL import Image
 
-from .bvh import Clip, NAMES, FACE
+from .bvh import Clip, NAMES, ALL, FACE
 from .draw import draw_pose, draw_hands
 
 
@@ -177,7 +177,9 @@ def build_set(kind, mat):
 BONES = [("r_shoulder", "r_elbow", 0.042), ("r_elbow", "r_wrist", 0.032),
          ("l_shoulder", "l_elbow", 0.042), ("l_elbow", "l_wrist", 0.032),
          ("r_hip", "r_knee", 0.068), ("r_knee", "r_ankle", 0.046),
-         ("l_hip", "l_knee", 0.068), ("l_knee", "l_ankle", 0.046)]
+         ("l_hip", "l_knee", 0.068), ("l_knee", "l_ankle", 0.046),
+         ("r_ankle", "r_heel", 0.036), ("r_heel", "r_toe", 0.040), ("r_ankle", "r_toe", 0.032),
+         ("l_ankle", "l_heel", 0.036), ("l_heel", "l_toe", 0.040), ("l_ankle", "l_toe", 0.032)]
 
 
 def _segment(o, a, b, r):
@@ -215,8 +217,10 @@ def build_body(mat):
 
 def pose_body(parts, body, hands3d, head_c, hR, frame):
     objs, torso, head, neck, hand_objs = parts
-    P = {n: B(body[i]) for i, n in enumerate(NAMES)}
+    P = {n: B(body[i]) for i, n in enumerate(ALL[:len(body)])}
     for (a, b), (o, r) in objs.items():
+        if a not in P or b not in P:
+            continue
         _segment(o, P[a], P[b], r)
         o.keyframe_insert("location", frame=frame)
         o.keyframe_insert("rotation_quaternion", frame=frame)
@@ -231,13 +235,19 @@ def pose_body(parts, body, hands3d, head_c, hR, frame):
     y = z.cross(x)
     q = Matrix((x, y, z)).transposed().to_quaternion()
     half_sh = (P["r_shoulder"] - P["l_shoulder"]).length / 2
-    waist = hp + up * 0.42
+    waist = P.get("waist", hp + up * 0.42)
     top = sh - z * 0.03
     bottom = hp - z * 0.07
-    for o, a0, a1, rw in ((torso[0], bottom, waist, 0.16), (torso[1], waist, top, half_sh * 0.92)):
+
+    def frame_q(a0, a1, side):      # each half of the torso follows its own part of the spine (bends at the waist)
+        zz = (a1 - a0).normalized()
+        xx = (side - zz * side.dot(zz)).normalized()
+        return Matrix((xx, zz.cross(xx), zz)).transposed().to_quaternion()
+    hip_side = (P["l_hip"] - P["r_hip"]).normalized()
+    for o, a0, a1, rw, side in ((torso[0], bottom, waist, 0.16, hip_side), (torso[1], waist, top, half_sh * 0.92, across)):
         o.rotation_mode = "QUATERNION"
         o.location = (a0 + a1) / 2
-        o.rotation_quaternion = q
+        o.rotation_quaternion = frame_q(a0, a1, side)
         o.scale = (rw, rw * 0.62, (a1 - a0).length)
         for k in ("location", "rotation_quaternion", "scale"):
             o.keyframe_insert(k, frame=frame)

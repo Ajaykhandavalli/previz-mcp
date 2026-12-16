@@ -95,10 +95,21 @@ Any move entry can carry `"layers"`: keyed pose controls on top of the motion ca
 ```
 - `t` is seconds from the start of that move. Values ease from key to key and hold after the last
   key; before a control's first key the mocap plays and the control eases in over 0.5 s.
-- Controls (all directions are hers): `torso` {bend, side, turn}, `head` {nod, tilt, turn},
-  `hips` {down, forward, left} (feet stay planted: crouch, sit, lunge), `shoulders` {up},
-  `arm_l`/`arm_r` by angles {side, front, elbow, twist} or by reach {"to": anchor, forward, up, left},
-  `leg_l`/`leg_r` {lift, forward, out}, `hand_l`/`hand_r` {shape}. Arms and legs also take
+- Controls (all directions are hers). The body has a 3-part spine (pelvis, waist, chest), a neck,
+  heels and toes, and 21 points per hand:
+  - spine: `torso` {bend, side, turn} bends from the hips; `chest` {bend, side, turn} bends at the waist
+    (slouch, arch, twist the upper body only); `neck` {nod, tilt, turn} (jut the head, crane); `head` {nod, tilt, turn}.
+  - `hips` {down, forward, left, turn, tilt} (feet stay planted: crouch, sit, lunge; `turn` swings the pelvis,
+    `tilt` + raises her left hip for a hip drop or sway).
+  - `shoulders` {up, forward, up_l, up_r, forward_l, forward_r} (shrug, hunch, one shoulder up).
+  - `arm_l`/`arm_r` by angles {side, front, elbow, twist} or by reach {"to": anchor, forward, up, left},
+    both with `elbow_out` (deg: swings the elbow out/up around the shoulder-wrist line, hand stays put).
+  - `leg_l`/`leg_r` {lift, forward, out, knee} (`knee` deg: + turns the knee out, - in).
+  - `foot_l`/`foot_r` {point, turn, heel_up}: `point` + points the toes down (- flexes up), `turn` + toes out,
+    `heel_up` (m) rises onto the ball of the foot.
+  - `hand_l`/`hand_r` {shape, curl, bend, side, twist}: `curl` = 5 numbers thumb..pinky (0 straight,
+    1 relaxed, 3.4 fist) instead of a shape; `bend` + flexes the wrist toward the palm, `side` + toward the
+    thumb, `twist` + turns the palm up (supinate). Arms and legs also take
   `{"at": [forward, left, up]}`: put the wrist or ankle at that point, in metres from the floor under
   her pelvis (Previz Studio writes these when a person drags a hand or foot). Hand and foot positions
   follow a smooth curve through all their keys, and a foot moved along the floor lifts in a small step. `w` 0-1 blends the key's

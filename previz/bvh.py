@@ -109,6 +109,10 @@ FACE = {"nose": (0.0, -0.01, 0.10), "r_eye": (-0.032, 0.025, 0.085),
 NAMES = ["nose", "neck", "r_shoulder", "r_elbow", "r_wrist", "l_shoulder",
          "l_elbow", "l_wrist", "r_hip", "r_knee", "r_ankle", "l_hip", "l_knee",
          "l_ankle", "r_eye", "l_eye", "r_ear", "l_ear"]
+# extra points after the 18 OpenPose ones (body arrays are (24, 3)): heel and toe tip of each foot, and two spine
+# points (waist = lower back, chest = upper back between the shoulder blades) so the body can bend in two places
+XNAMES = ["r_heel", "r_toe", "l_heel", "l_toe", "waist", "chest"]
+ALL = NAMES + XNAMES
 
 # finger layout: (spread across the palm, palm length to knuckle, segment lengths, curl per joint)
 FINGERS = [(0.30, 0.088, (0.040, 0.024, 0.020), (14, 22, 14)),   # index
@@ -218,7 +222,7 @@ class Clip:
         return int(min(self.b.n - 1, max(1, round(t / self.b.dt))))
 
     def points(self, t):
-        """Body (18,3) and hands (2,21,3) in metres, world axes as in rig.py."""
+        """Body (24,3): the 18 OpenPose points then XNAMES; hands (2,21,3); metres, world axes as in rig.py."""
         fr = self._frame(self.start + t)
         pos, rot, ends = self.b.fk(fr)
         root = pos["Hips"]
@@ -237,6 +241,26 @@ class Clip:
         for k, v in BODY_MAP.items():
             body[k] = W(pos[v])
         body["neck"] = (body["r_shoulder"] + body["l_shoulder"]) / 2
+        # feet: toe tip from the clip, heel under and behind the ankle (along the shin)
+        for side, name in (("r", "Right"), ("l", "Left")):
+            A, K = body[side + "_ankle"], body[side + "_knee"]
+            tip = pos.get(name + "ToeEnd")
+            tip = W(tip) if tip is not None else W(ends[name + "ToeBase"]) if name + "ToeBase" in ends else W(pos[name + "ToeBase"])
+            shin = K - A; shin /= (np.linalg.norm(shin) + 1e-9)
+            f = tip - A; f = f - shin * (f @ shin); f /= (np.linalg.norm(f) + 1e-9)
+            body[side + "_toe"] = tip
+            body[side + "_heel"] = A - shin * 0.065 - f * 0.05
+        # spine: the clip's own spine curve (hips -> spine joints -> neck), sampled at 35 % and 72 % of its length
+        line = [(body["r_hip"] + body["l_hip"]) / 2] + [W(pos[j]) for j in ("Spine", "Spine1", "Chest") if j in pos] + [body["neck"]]
+        seg = [float(np.linalg.norm(q - p_)) for p_, q in zip(line, line[1:])]
+        tot = sum(seg) + 1e-9
+        for nm, frac in (("waist", 0.35), ("chest", 0.72)):
+            d = frac * tot
+            for p_, q, L in zip(line, line[1:], seg):
+                if d <= L or q is line[-1]:
+                    body[nm] = p_ + (q - p_) * min(1.0, d / max(L, 1e-9))
+                    break
+                d -= L
         hR = self.R @ rot["Head"]
         head_c = (W(pos["Head"]) + W(ends.get("Head", pos["Head"]))) / 2
         for k, off in FACE.items():
@@ -252,7 +276,8 @@ class Clip:
         if self.mirror:   # mirroring swaps her left and right
             for a, b in (("r_shoulder", "l_shoulder"), ("r_elbow", "l_elbow"), ("r_wrist", "l_wrist"),
                          ("r_hip", "l_hip"), ("r_knee", "l_knee"), ("r_ankle", "l_ankle"),
+                         ("r_heel", "l_heel"), ("r_toe", "l_toe"),
                          ("r_eye", "l_eye"), ("r_ear", "l_ear")):
                 body[a], body[b] = body[b], body[a]
             hands = hands[::-1]
-        return np.array([body[n] for n in NAMES]), np.array(hands), head_c, hR
+        return np.array([body[n] for n in ALL]), np.array(hands), head_c, hR

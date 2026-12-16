@@ -4,9 +4,16 @@ A move can carry "layers": a list of keys, each at a time t (seconds from the st
 A key sets any of these controls (all optional). Missing controls stay as the motion capture does them.
 
   torso   {"bend": deg forward, "side": deg lean to her left (+) / right (-), "turn": deg to her left (+)}
+          the whole spine, bending at the hips
+  chest   {"bend": deg, "side": deg, "turn": deg}       the upper back only, bending at the waist (slouch, arch back
+          with bend < 0, twist the shoulders while the hips face ahead). Adds to torso.
+  neck    {"nod": deg, "tilt": deg, "turn": deg}        bends at the base of the neck (jut the head forward, crane)
   head    {"nod": deg down (+) / up (-), "tilt": deg to her left (+), "turn": deg to her left (+)}
-  hips    {"down": m, "forward": m, "left": m}          feet stay planted (crouch, sit, lunge)
-  shoulders {"up": m}                                    shrug
+          turns at the top of the neck. Adds to neck.
+  hips    {"down": m, "forward": m, "left": m,          feet stay planted (crouch, sit, lunge)
+           "turn": deg to her left (+), "tilt": deg (+ raises her left hip, a hip drop / sway)}
+  shoulders {"up": m, "forward": m,                     shrug / hunch both shoulders
+             "up_l", "up_r", "forward_l", "forward_r": m}  one shoulder only
   root    {"up": m, "forward": m, "left": m, "turn": deg, "pitch": deg, "roll": deg}  the WHOLE body, applied last:
           up lifts her off the floor (jumps, being lifted), forward/left slide her, turn spins her to her left (+),
           pitch tips her about the floor point under her pelvis: + falls forward (90 = face down),
@@ -16,13 +23,24 @@ A key sets any of these controls (all optional). Missing controls stay as the mo
   arm_l / arm_r  angles {"side": deg out from the body (90 = level), "front": deg forward (90 = level,
                           180 = straight up), "elbow": deg bend (0 = straight),
                           "twist": deg the forearm turns from bending forward (0) to bending up (90), e.g. a wave}
+                 any arm key may add "elbow_out": deg, swinging the elbow out (+) or in toward the ribs (-) around the
+                 shoulder-to-wrist line while the hand stays put (chicken wing, elbow up on a door frame)
                  or reach {"to": anchor, "forward": m, "up": m, "left": m}  (anchor list below) or
                     {"forward": m, "up": m, "left": m} measured from the floor under her pelvis, or
                     {"at": [forward, left, up]}: the wrist at that point, from the floor under her pelvis
                     (what dragging a hand in Previz Studio writes)
   leg_l / leg_r  {"lift": m, "forward": m, "out": m}      move that foot (knee bends by itself), or
                  {"at": [forward, left, up]}               put the ankle at that point, from the floor under her pelvis
-  hand_l / hand_r {"shape": relaxed|open|fist|point|peace|thumbs_up|cup|claw}
+                 any leg key may add "knee": deg, turning the knee out (+) or in (-) around the hip-to-ankle line
+  foot_l / foot_r {"point": deg toes down (+) / up (-), "turn": deg toes out (+) / in (-),
+                   "heel_up": m (0-0.18) rise onto the ball of the foot (tiptoe, push off, kneel on the toes)}
+  hand_l / hand_r {"shape": relaxed|open|fist|point|peace|thumbs_up|cup|claw,
+                   "curl": [thumb, index, middle, ring, pinky] each 0 (straight) .. 1 (relaxed) .. 3.4 (closed),
+                           overrides the shape finger by finger,
+                   "bend": deg wrist bends the palm toward the inside of the forearm (+) / back (-),
+                   "side": deg wrist bends toward the thumb (+) / little finger (-),
+                   "twist": deg turns the hand about the forearm (+ = palm turns up when the arm hangs in front)}
+                  wrist angles alone keep the clip's own fingers
   w        weight 0-1 of this key's arm/leg/hand controls against the motion capture (default 1)
   pose     a named pose from POSES (its controls fill in what the key does not set)
 
@@ -34,25 +52,37 @@ motion capture plays, and the control eases in over the 0.5 s before that key (a
 from the start). A key with w=0 hands a control back to the motion capture. Body-relative directions
 (forward, left, up) are hers, so they keep working whichever way she faces in the shot.
 Internally all points are in "maya" axes (y up).
+Body points: the 18 OpenPose points plus heel and toe tip of each foot and two spine points (waist, chest), so the
+mannequin bends at the waist and the feet point, turn and rise on the toes.
 """
 import math
 
 import numpy as np
 
-from .bvh import NAMES, FACE, _hand_points
+from .bvh import ALL, FACE, _hand_points
 
-I = {n: k for k, n in enumerate(NAMES)}
+I = {n: k for k, n in enumerate(ALL)}
 FACE_IDX = [I[n] for n in ("nose", "r_eye", "l_eye", "r_ear", "l_ear")]
-UPPER = [I[n] for n in ("neck", "r_shoulder", "r_elbow", "r_wrist", "l_shoulder", "l_elbow", "l_wrist")] + FACE_IDX
+UPPER = [I[n] for n in ("neck", "r_shoulder", "r_elbow", "r_wrist", "l_shoulder", "l_elbow", "l_wrist", "chest")] + FACE_IDX
+FOOT = {"r": [I["r_heel"], I["r_toe"]], "l": [I["l_heel"], I["l_toe"]]}
 
 LEAD_IN = 0.5
-CONTROLS = ("root", "torso", "head", "hips", "shoulders", "arm_l", "arm_r", "leg_l", "leg_r", "hand_l", "hand_r")
+CONTROLS = ("root", "torso", "chest", "neck", "head", "hips", "shoulders", "arm_l", "arm_r", "leg_l", "leg_r",
+            "foot_l", "foot_r", "hand_l", "hand_r")
 
 LIMITS = {   # wide on purpose: anything a body (or a stunt) can do. Values outside are clamped with a warning.
     ("torso", "bend"): (-120, 160), ("torso", "side"): (-90, 90), ("torso", "turn"): (-180, 180),
     ("head", "nod"): (-90, 100), ("head", "tilt"): (-80, 80), ("head", "turn"): (-150, 150),
     ("hips", "down"): (-0.3, 1.0), ("hips", "forward"): (-1.0, 1.0), ("hips", "left"): (-1.0, 1.0),
-    ("shoulders", "up"): (-0.15, 0.2),
+    ("shoulders", "up"): (-0.15, 0.2), ("shoulders", "forward"): (-0.12, 0.15),
+    ("shoulders", "up_l"): (-0.15, 0.2), ("shoulders", "up_r"): (-0.15, 0.2),
+    ("shoulders", "forward_l"): (-0.12, 0.15), ("shoulders", "forward_r"): (-0.12, 0.15),
+    ("chest", "bend"): (-60, 90), ("chest", "side"): (-45, 45), ("chest", "turn"): (-80, 80),
+    ("neck", "nod"): (-60, 70), ("neck", "tilt"): (-50, 50), ("neck", "turn"): (-80, 80),
+    ("hips", "turn"): (-70, 70), ("hips", "tilt"): (-35, 35),
+    ("leg", "knee"): (-60, 80), ("arm", "elbow_out"): (-100, 100),
+    ("foot", "point"): (-60, 90), ("foot", "turn"): (-60, 90), ("foot", "heel_up"): (0.0, 0.18),
+    ("hand", "bend"): (-85, 85), ("hand", "side"): (-40, 40), ("hand", "twist"): (-150, 150),
     ("arm", "side"): (-90, 200), ("arm", "twist"): (-180, 180), ("arm", "front"): (-120, 230), ("arm", "elbow"): (-10, 170),
     ("leg", "lift"): (-0.1, 1.8), ("leg", "forward"): (-1.6, 1.6), ("leg", "out"): (-0.8, 1.4),
     ("root", "up"): (-2.0, 6.0), ("root", "forward"): (-10.0, 10.0), ("root", "left"): (-10.0, 10.0),
@@ -287,6 +317,13 @@ def _clamp(group, key, v, warn):
     return v
 
 
+def _swing(v, axis, deg, toward):
+    """Rotate vector v about the unit axis by deg, the + direction being the one that moves v toward `toward`."""
+    perp = v - axis * (v @ axis)
+    sgn = 1.0 if (np.cross(axis, perp) @ toward) >= 0 else -1.0
+    return _rot(axis, sgn * deg) @ v
+
+
 def ik2(S, Wt, L1, L2, pole):
     """Two-bone IK: elbow/knee position for root S, end target Wt, pole hint point. Returns (E, W, reached)."""
     d = Wt - S
@@ -340,8 +377,14 @@ def expand(layers, gestures_at=None):
                 continue
             if c not in CONTROLS:
                 raise ValueError(f"unknown layer control '{c}'")
+            if not isinstance(k[c], dict):
+                raise ValueError(f"layer control '{c}' must be an object of values")
             if c.startswith("hand") and k[c].get("shape", "relaxed") not in SHAPES:
                 raise ValueError(f"unknown hand shape '{k[c].get('shape')}'. Shapes: {', '.join(SHAPES)}")
+            if c.startswith("hand") and "curl" in k[c]:
+                cu = k[c]["curl"]
+                if not (isinstance(cu, (list, tuple)) and len(cu) == 5 and all(isinstance(x, (int, float)) and -0.5 <= x <= 4 for x in cu)):
+                    raise ValueError(f"{c}.curl must be 5 numbers [thumb, index, middle, ring, pinky], 0 straight .. 3.4 closed")
             if c.startswith("arm") and "to" in k[c] and k[c]["to"] not in ANCHORS:
                 raise ValueError(f"unknown reach anchor '{k[c]['to']}'. Anchors: {', '.join(ANCHORS)}")
             if (c.startswith("arm") or c.startswith("leg")) and "at" in k[c]:
@@ -420,7 +463,7 @@ class Rig:
         a, b, u = self._span(c, t)
         keys = set(a[1]) | set(b[1])
         return {k: _clamp(group, k, float(a[1].get(k, 0)) * (1 - u) + float(b[1].get(k, 0)) * u, self.warn)
-                for k in keys if k != "shape"}
+                for k in keys if k not in ("shape", "curl", "to", "at")}
 
     def active(self):
         return bool(self.ctrl) or bool(self.fix)
@@ -451,16 +494,22 @@ class Rig:
         if "hips" in self.ctrl:
             v = self._scalar("hips", t, "hips")
             off = -up_w * v.get("down", 0) + fwd * v.get("forward", 0) + left * v.get("left", 0)
-            for k in UPPER + [I["r_hip"], I["l_hip"]]:
+            for k in UPPER + [I["r_hip"], I["l_hip"], I["waist"]]:
                 body[k] = body[k] + off
             hands += off; head_c = head_c + off
             pel = pel + off
+            if v.get("turn") or v.get("tilt"):     # the pelvis alone turns / drops a side; the legs follow by IK
+                Rh = _rot(up_w, v.get("turn", 0)) @ _rot(fwd, v.get("tilt", 0))
+                for k in (I["r_hip"], I["l_hip"]):
+                    body[k] = pel + Rh @ (body[k] - pel)
         # torso
         if "torso" in self.ctrl:
             v = self._scalar("torso", t, "torso")
             Rlean = _rot(fwd, -v.get("side", 0)) @ _rot(left, v.get("bend", 0))
             R = _rot(up_w, v.get("turn", 0)) @ Rlean
-            rotate_upper(R, pel + up_w * 0.1)
+            piv = pel + up_w * 0.1
+            rotate_upper(R, piv)
+            body[I["waist"]] = piv + R @ (body[I["waist"]] - piv)
             # arms keep hanging with gravity: undo the lean on each arm about its shoulder
             Rinv = _rot(up_w, v.get("turn", 0)) @ Rlean.T @ _rot(up_w, -v.get("turn", 0))
             for side, kh in (("r", 0), ("l", 1)):
@@ -468,20 +517,46 @@ class Rig:
                 for k in (side + "_elbow", side + "_wrist"):
                     body[I[k]] = Sp + Rinv @ (body[I[k]] - Sp)
                 hands[kh] = Sp + (hands[kh] - Sp) @ Rinv.T
-        # shoulders (shrug)
+        # chest: the upper back only, about the waist point
+        if "chest" in self.ctrl:
+            v = self._scalar("chest", t, "chest")
+            wpt = body[I["waist"]]
+            up_c = _norm(body[I["neck"]] - wpt)
+            lf_c = body[I["l_shoulder"]] - body[I["r_shoulder"]]; lf_c = _norm(lf_c - up_c * (lf_c @ up_c))
+            fw_c = np.cross(lf_c, up_c)
+            Rlean = _rot(fw_c, -v.get("side", 0)) @ _rot(lf_c, v.get("bend", 0))
+            R = _rot(up_c, v.get("turn", 0)) @ Rlean
+            rotate_upper(R, wpt)
+            Rinv = _rot(up_c, v.get("turn", 0)) @ Rlean.T @ _rot(up_c, -v.get("turn", 0))
+            for side, kh in (("r", 0), ("l", 1)):
+                Sp = body[I[side + "_shoulder"]]
+                for k in (side + "_elbow", side + "_wrist"):
+                    body[I[k]] = Sp + Rinv @ (body[I[k]] - Sp)
+                hands[kh] = Sp + (hands[kh] - Sp) @ Rinv.T
+        # shoulders (shrug, hunch; both or one side)
         if "shoulders" in self.ctrl:
             v = self._scalar("shoulders", t, "shoulders")
-            du = up_w * v.get("up", 0)
-            for k in ("r_shoulder", "r_elbow", "r_wrist", "l_shoulder", "l_elbow", "l_wrist"):
-                body[I[k]] = body[I[k]] + du
-            hands += du
+            fw_s = np.cross(_norm(body[I["l_shoulder"]] - body[I["r_shoulder"]]), up_w)
+            for side, kh in (("r", 0), ("l", 1)):
+                du = up_w * (v.get("up", 0) + v.get("up_" + side, 0)) + fw_s * (v.get("forward", 0) + v.get("forward_" + side, 0))
+                for k in (side + "_shoulder", side + "_elbow", side + "_wrist"):
+                    body[I[k]] = body[I[k]] + du
+                hands[kh] = hands[kh] + du
         # torso frame after the torso layer
         neck = body[I["neck"]]
         up_t = _norm(neck - pel)
         left_t = body[I["l_shoulder"]] - body[I["r_shoulder"]]
         left_t = _norm(left_t - up_t * (left_t @ up_t))
         fwd_t = np.cross(left_t, up_t)
-        # head
+        # neck: the head and face swing about the base of the neck
+        if "neck" in self.ctrl:
+            v = self._scalar("neck", t, "neck")
+            R = _rot(up_t, v.get("turn", 0)) @ _rot(fwd_t, -v.get("tilt", 0)) @ _rot(left_t, v.get("nod", 0))
+            for k in FACE_IDX:
+                body[k] = neck + R @ (body[k] - neck)
+            head_c = neck + R @ (head_c - neck)
+            hR = R @ hR
+        # head: turns at the top of the neck
         if "head" in self.ctrl or self.fix.get("head_lock"):
             v = self._scalar("head", t, "head") if "head" in self.ctrl else {}
             R = _rot(up_t, v.get("turn", 0)) @ _rot(fwd_t, -v.get("tilt", 0)) @ _rot(left_t, v.get("nod", 0))
@@ -491,14 +566,15 @@ class Rig:
                 yaw = math.degrees(math.atan2(float(hf @ left_t), float(hf @ fwd_t)))
                 pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(-(hf @ up_t))))))
                 R = R @ _rot(left_t, -k_lock * (pitch - 4)) @ _rot(up_t, -k_lock * yaw)
+            skull = neck + (head_c - neck) * 0.5
             for k in FACE_IDX:
-                body[k] = neck + R @ (body[k] - neck)
-            head_c = neck + R @ (head_c - neck)
+                body[k] = skull + R @ (body[k] - skull)
+            head_c = skull + R @ (head_c - skull)
             hR = R @ hR
         # legs: feet planted (or moved) under the new hips
         for side in "lr":
             c = "leg_" + side
-            H, K, A = body[I[side + "_hip"]], body[I[side + "_knee"]], body[I[side + "_ankle"]]
+            H, K, A = (body[I[side + n_]].copy() for n_ in ("_hip", "_knee", "_ankle"))
             L1 = float(np.linalg.norm(orig[I[side + "_knee"]] - orig[I[side + "_hip"]]))
             L2 = float(np.linalg.norm(orig[I[side + "_ankle"]] - orig[I[side + "_knee"]]))
             At = A.copy()
@@ -524,12 +600,40 @@ class Rig:
                         s_ = (t - a_[0]) / max(1e-3, b_[0] - a_[0])
                         F = F + up_w * 4 * s_ * (1 - s_) * min(0.12, 0.35 * d)
                 At = F * w + A * (1 - w)
-            if c in self.ctrl or "hips" in self.ctrl:
+            fc = "foot_" + side
+            fv = self._scalar(fc, t, "foot") if fc in self.ctrl else {}
+            heel_up = fv.get("heel_up", 0.0)
+            if heel_up:
+                At = At + up_w * heel_up * 0.75        # the ankle rises with the heel, the toes stay down
+            knee = 0.0
+            if c in self.ctrl:
+                a_, b_, u = self._span(c, t)
+                knee = _clamp("leg", "knee", float(a_[1].get("knee", 0)) * (1 - u) + float(b_[1].get("knee", 0)) * u, self.warn)
+            if c in self.ctrl or "hips" in self.ctrl or heel_up:
                 pole = H + fwd * 1.0 + (K - (H + A) / 2) * 0.5
+                if knee:
+                    out_l = left if side == "l" else -left
+                    pole = H + _swing(pole - H, _norm(At - H), knee, out_l)
                 E, Wp, ok = ik2(H, At, L1, L2, pole)
                 if not ok and any(abs(t - k[0]) < 0.03 for k in self.ctrl.get(c, self.ctrl.get("hips", [])) or []):
                     self.warn.add(f"{c}: foot target out of reach (hips too high or foot too far)")
                 body[I[side + "_knee"]], body[I[side + "_ankle"]] = E, Wp
+            # the foot (heel, toe tip) goes with the ankle and keeps its direction
+            Anew = body[I[side + "_ankle"]]
+            d_ = Anew - A
+            for k in FOOT[side]:
+                body[k] = body[k] + d_
+            if heel_up:
+                body[FOOT[side][1]] = body[FOOT[side][1]] - up_w * heel_up * 0.75
+                body[FOOT[side][0]] = body[FOOT[side][0]] + up_w * heel_up * 0.25
+            if fv.get("point") or fv.get("turn"):
+                ft = body[FOOT[side][1]] - Anew; ft = _norm(ft - up_w * (ft @ up_w))
+                ax = _norm(np.cross(up_w, ft))                  # across the foot
+                out_l = left if side == "l" else -left
+                tsgn = 1.0 if (np.cross(up_w, ft) @ out_l) > 0 else -1.0   # + turn = toes out
+                Rf = _rot(up_w, tsgn * fv.get("turn", 0)) @ _rot(ax, fv.get("point", 0))
+                for k in FOOT[side]:
+                    body[k] = Anew + Rf @ (body[k] - Anew)
         # arms
         anchors = None
         for side in "lr":
@@ -556,6 +660,9 @@ class Rig:
                 E, W, ok = ik2(S, Wt, L1, L2, pole)
                 if not ok and w > 0.5 and any(abs(t - k[0]) < 0.03 for k in self.ctrl[c]):   # in-betweens may graze full reach
                     self.warn.add(f"{c}: reach target is farther than her arm (moved as far as it goes)")
+                eo = _clamp("arm", "elbow_out", float(a_[1].get("elbow_out", 0)) * (1 - u) + float(b_[1].get("elbow_out", 0)) * u, self.warn) * w
+                if eo:
+                    E = S + _swing(E - S, _norm(W - S), eo, out)
                 # carry the hand with the forearm
                 R = _align(W0 - E0, W - E)
                 hands[k_hand] = W + (hands[k_hand] - W0) @ R.T
@@ -563,14 +670,30 @@ class Rig:
             hc = "hand_" + side
             if hc in self.ctrl:
                 a_, b_, u = self._span(hc, t)
-                ca = np.array(SHAPES[a_[1].get("shape", "relaxed")], float)
-                cb = np.array(SHAPES[b_[1].get("shape", "relaxed")], float)
                 w = a_[2] * (1 - u) + b_[2] * u
-                curls = (ca * (1 - u) + cb * u) * w + np.ones(5) * (1 - w)
                 h = hands[k_hand]
                 wr = body[I[side + "_wrist"]]
                 along = _norm(h[9] - h[0]); across = _norm(h[5] - h[17])
-                hands[k_hand] = _hand_points(wr, wr + along, wr + across, side, curls=curls)
+                ang = self._scalar(hc, t, "hand")
+                if ang.get("bend") or ang.get("side") or ang.get("twist"):
+                    fa = _norm(wr - body[I[side + "_elbow"]])            # forearm direction
+                    pn = _norm(np.cross(along, across)) * (1.0 if side == "l" else -1.0)   # palm normal (fingers curl this way)
+                    Rb = _rot(across, (1.0 if np.cross(across, along) @ pn >= 0 else -1.0) * ang.get("bend", 0) * w)   # + = flex toward the palm
+                    Rs = _rot(pn, (1.0 if np.cross(pn, along) @ across >= 0 else -1.0) * ang.get("side", 0) * w)      # + = toward the thumb
+                    Rt = _rot(fa, (1.0 if side == "r" else -1.0) * ang.get("twist", 0) * w)                          # + = palm turns up (supinate)
+                    Rw = Rt @ Rb @ Rs
+                    h = wr + (h - wr) @ Rw.T
+                    along = _norm(h[9] - h[0]); across = _norm(h[5] - h[17])
+                def curls_of(v):
+                    c_ = np.array(SHAPES[v.get("shape", "relaxed")], float)
+                    if "curl" in v:
+                        c_ = np.array([float(x) for x in v["curl"]])
+                    return c_
+                if any(("shape" in k_[1] or "curl" in k_[1]) for k_ in self.ctrl[hc]):
+                    curls = (curls_of(a_[1]) * (1 - u) + curls_of(b_[1]) * u) * w + np.ones(5) * (1 - w)
+                    hands[k_hand] = _hand_points(wr, wr + along, wr + across, side, curls=curls)
+                else:
+                    hands[k_hand] = h
         # root: the whole body, last (jump, spin, fall, lie down, be carried)
         if "root" in self.ctrl:
             v = self._scalar("root", t, "root")

@@ -15,7 +15,7 @@ from mathutils import Vector
 from bpy_extras.object_utils import world_to_camera_view
 from PIL import Image, ImageChops
 
-from .bvh import Clip, NAMES, FACE, _rot
+from .bvh import Clip, NAMES, XNAMES, FACE, _rot
 from .draw import draw_pose, draw_hands
 from .scene import B, _clear, _depth_material, build_set, build_body, pose_body, _box, _cyl, make_camera, CAMERA_MOVES
 from . import assets, library, rig
@@ -1038,7 +1038,8 @@ def export_data(shot):
         fr = []
         for frame in shot.frames:
             body, hands, head_c = frame[k]
-            pts = [B(p) for p in body] + [B(p) for p in np.asarray(hands).reshape(-1, 3)] + [B(head_c)]
+            pts = ([B(p) for p in body[:18]] + [B(p) for p in np.asarray(hands).reshape(-1, 3)] + [B(head_c)]
+                   + [B(p) for p in body[18:]])         # 18 body, 42 hand, head centre (60), then heels/toes/waist/chest
             fr.append([round(c, 3) for p in pts for c in p])
         actors.append(dict(name=a.name, frames=fr))
     for a, spec in zip(actors, shot.r["actors"]):
@@ -1050,7 +1051,8 @@ def export_data(shot):
             for k in m.get("layers", []):
                 keys.append(dict(actor=spec["name"], t=round(m["at"] + float(k.get("t", 0)), 3), kind="layer", index=j,
                                  what=k.get("gesture") or k.get("pose") or "+".join(c for c in k if c not in ("t", "w"))))
-    return dict(fps=fps, frames=n, duration=shot.dur, size=[shot.W, shot.H], joints=NAMES, hand_points=21,
+    joints = NAMES + [f"hand_{h}{k}" for h in "rl" for k in range(21)] + ["head_c"] + XNAMES
+    return dict(fps=fps, frames=n, duration=shot.dur, size=[shot.W, shot.H], joints=joints, hand_points=21,
                 lens=round(shot.cam.data.lens, 2), sensor_height=24, static=static, animated=anim,
                 camera=cam_frames, actors=actors, keys=keys)
 
